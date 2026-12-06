@@ -19,8 +19,11 @@ chosen initial defaults.
 
 ## Requirements
 
-- Node `22.23.5`, pinned in [`.nvmrc`](.nvmrc) and enforced by the `engines`
-  field. `nvm use` in the repository root selects it.
+- Node `22.23.5`, declared in the `engines` field and pinned in [`.nvmrc`](.nvmrc),
+  which is the version CI and local development read. `nvm use` in the repository
+  root selects it. The `engines` field on its own does not enforce the version:
+  npm only warns when the running Node does not satisfy it, unless `engine-strict`
+  is set, and this package does not set it.
 - npm 10, which ships with that Node release.
 
 ## Development
@@ -40,10 +43,18 @@ exists; the unit project already carries the documentation rule below.
 
 A pull request that changes anything under `src/` must also change what describes
 it: a path under `docs/` or `README.md`. When the change is invisible to a user,
-the pull request body says `no user-visible behavior` and the rule stays satisfied.
+a line of the pull request body starts with `no user-visible behavior`, optionally
+followed on that same line by the justification; the declaration counts only at
+the start of a line, so quoting or discussing the phrase does not satisfy the
+rule. A leading `./` on a changed path is stripped before the path is classified.
 The rule is implemented in [`src/docs-guard/rule.ts`](src/docs-guard/rule.ts), unit
 tested in [`test/unit/docs-guard.test.ts`](test/unit/docs-guard.test.ts), and
 enforced by the `docs-guard` job in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+Exit codes of `node dist/docs-guard/cli.js`: `0` the rule passed, `1` the rule
+failed, `2` the invocation is unusable. An input it cannot read is a usage error,
+not a rule failure: it prints one line naming the flag, the path and the reason,
+and exits `2` instead of printing a stack trace.
 
 The reason it is a rule and not a habit: documentation written at the end of a
 project describes a state nobody remembers, and a review comment about missing
