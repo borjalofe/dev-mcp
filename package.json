@@ -1,0 +1,60 @@
+{
+  "name": "@borjalofe/dev-mcp",
+  "version": "0.1.0",
+  "description": "Model Context Protocol server that generates REST endpoints for NestJS projects",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.5 <23"
+  },
+  "bin": {
+    "dev-mcp": "dist/cli.js"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/borjalofe/dev-mcp.git"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "rest",
+    "nestjs",
+    "generator"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --passWithNoTests",
+    "docs-guard": "node dist/docs-guard/cli.js",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "handlebars": "4.7.10",
+    "plop": "4.0.5",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/jest": "30.0.0",
+    "@types/node": "22.20.7",
+    "jest": "30.5.2",
+    "ts-jest": "29.4.15",
+    "typescript": "6.0.2"
+  }
+}
