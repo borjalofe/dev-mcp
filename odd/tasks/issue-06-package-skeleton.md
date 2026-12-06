@@ -42,3 +42,18 @@ L1. Human: "resuelve #6"
 L2. Context before this work unit: the backlog was published on an approved digest, then corrected after the human rejected CI scheduled in the last issue and documentation as a late issue. Issue #16 was closed as dissolved, the CI scope was moved into #6 by comment, and #17 was narrowed to release only.
 
 L3. Risk named before implementation: item 5 (delivery and environment - this work unit creates the CI pipeline, the dependency matrix and the merge gate). It obliges an independent verifier and a native review after the checks pass.
+
+L4. Slice boundary, recorded because the work unit passes the ~400 authored line
+slice: 3 commits, 911 authored lines with the lockfile excluded, of which 600 are
+the corrected planning document, its manifest and its receipts. Delivery shape is
+one pull request, not two, because the issue requires one pull request that closes
+it (S7) and because splitting would land the skeleton on `main` without the gate
+that is supposed to protect it.
+
+L5. Checks observed before the pull request: `npm ci` from a clean copy of the
+tracked and intended-untracked tree resolved 467 packages in 3s; `tsc --noEmit`
+clean; `tsc -p tsconfig.build.json` clean; `npm test` 8 of 8 passing in the unit
+project and the e2e project empty by design. The guard was exercised in both
+directions from the build output: source-only changes exit 1, source plus
+documentation exits 0, the exemption phrase exits 0, and a malformed invocation
+exits 2.
