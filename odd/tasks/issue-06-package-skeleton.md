@@ -32,8 +32,8 @@ S8. Standing rule from `docs/backlog/v1-endpoint-pack.md`: documentation is upda
 | ID | Task | Specs | Commit |
 | --- | --- | --- | --- |
 | T1 | Land the corrected backlog document, its manifest and its receipts | S8 | `docs: record the corrected backlog sequencing` |
-| T2 | Package skeleton: manifest, pinned matrix, strict tsconfig, license, bin entry | S1, S3, S4, S5 | `feat: add the package skeleton with the pinned matrix` |
-| T3 | `docs-guard` rule with its unit test, the CI workflow, required checks on `main` | S6, S4 | `ci: gate pull requests on the type check and the documentation` |
+| T2 | Package skeleton: manifest, pinned matrix, strict tsconfig, license, bin entry | S1, S3, S4, S5 | `feat: add the package skeleton with the pinned dependency matrix` |
+| T3 | `docs-guard` rule with its unit test, the CI workflow, required checks on `main` | S6, S4 | `ci: gate every pull request on the type check and the documentation` |
 
 ## Log
 
@@ -44,7 +44,7 @@ L2. Context before this work unit: the backlog was published on an approved dige
 L3. Risk named before implementation: item 5 (delivery and environment - this work unit creates the CI pipeline, the dependency matrix and the merge gate). It obliges an independent verifier and a native review after the checks pass.
 
 L4. Slice boundary, recorded because the work unit passes the ~400 authored line
-slice: 3 commits, 911 authored lines with the lockfile excluded, of which 600 are
+slice: 4 commits, 926 authored lines with the lockfile excluded, of which 325 are
 the corrected planning document, its manifest and its receipts. Delivery shape is
 one pull request, not two, because the issue requires one pull request that closes
 it (S7) and because splitting would land the skeleton on `main` without the gate
@@ -57,3 +57,54 @@ project and the e2e project empty by design. The guard was exercised in both
 directions from the build output: source-only changes exit 1, source plus
 documentation exits 0, the exemption phrase exits 0, and a malformed invocation
 exits 2.
+
+L6. Independent verifier (gentle-ai-verify, Risk item 5) returned S1-S5 and S8
+covered, S7 covered with a note, S6 partially covered, and four defects that the
+parent accepts:
+
+1. The exemption phrase matched anywhere in the pull request body, so a body that
+   merely quotes the rule passed the guard with no documentation change. The rule
+   must require the phrase at the start of a line, standing alone as a declaration.
+2. The command line entry crashed with an unhandled stack trace and exit 1 when
+   `--files` or `--body` named an unreadable path, which collides with the exit
+   code that means "the rule failed". An unreadable input is a usage error, exit 2.
+3. `README.md` claimed the `engines` field enforces the Node pin. npm only warns
+   without `engine-strict`, so the claim was false; the wording is corrected to
+   what the field actually does.
+4. The task table named commit subjects that do not match the commits, and this
+   log stated 3 commits and 600 planning lines for a branch that has 4 commits and
+   325 planning lines. Both corrected.
+
+S6's wiring gap is not a defect of the change but of its order: the required status
+checks are applied on the host by the parent once the checks are green here, before
+the merge, so the merge gate this work unit promises exists when it lands.
+
+T4. Tighten the documentation rule and make the guard fail legibly. Acceptance:
+the exemption counts only as a line-start declaration, a leading `./` is not a way
+to smuggle a source change, an unreadable input exits 2 with one line on stderr,
+and each of those is pinned by a unit test that runs without a prior build.
+Commit: `fix: tighten the documentation rule and make the guard fail legibly`.
+
+T5. Correct the wording the verifier found false: the `engines` claim in
+`README.md`, and the stale commit subjects and line counts in this document.
+Commit: `docs: correct the claims the verifier found overstated`.
+
+L7. T4 and T5 done. The exemption is now a declaration: a line of the pull request
+body that, trimmed, starts with `no user-visible behavior`, case-insensitive, with
+optional justification on that line. A body that merely quotes the rule no longer
+passes. Leading `./` and `/` are stripped from every changed path before it is
+classified, so `./src/cli.ts` cannot pose as a path outside `src/`. The entry point
+is an exported `run(argv, overrides)` with injected readers and writers, reports an
+unreadable `--files` or `--body` path as one stderr line with exit 2, and is
+auto-invoked only when the module is the process entry point, so the tests import it
+in process and need no build.
+
+Test count went from 8 to 25; one existing test encoded the old, wrong behaviour - a
+phrase in the middle of a sentence passing - and was rewritten. `npm run typecheck`,
+`npm run build` and `npm test` all exit 0. Probes against the built binary, run by
+the parent and not taken from the worker's report: source only 1, source plus docs 0,
+`./src/cli.ts` 1, inline mention 1, line-start declaration 0, empty list 0, missing
+`--files` 2 with no stack trace, missing `--body` 2, unknown flag 2, no arguments 2.
+
+L5 above still records 8 of 8 because that is what was observed when it was written;
+the current count is 25.
