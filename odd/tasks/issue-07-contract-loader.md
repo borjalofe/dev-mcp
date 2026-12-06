@@ -89,3 +89,16 @@ before trusting them: a throwaway negative-control suite asserted a wrong pointe
 and a wrong message for two real mutations and failed both as designed, then was
 deleted. The Python oracle (`validate_v1.py`) still reports ALL CHECKS PASSED
 (26 checks) against the untouched proposal artifacts.
+
+L6. Slice boundary. The issue asks for one Conventional Commit work unit, so the
+commit is one, but it is past the ~400 authored line guideline: 1364 authored lines
+in 1 commit against `origin/main`, lock files excluded. The shape is not uniform:
+
+- 433 lines are the byte-identical copy of the published schema that R2 requires,
+  and 126 are the document types. Neither is new behaviour.
+- The rest is 356 lines of source, 199 of tests and 249 of documentation, the last
+  counting the task file this note is in.
+
+Delivery shape: one pull request, as the issue states. A reader who wants the
+behaviour can read `src/contract/semantics.ts` and the two test files; the schema
+copy is verified by identity, not by reading.
