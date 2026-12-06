@@ -108,3 +108,17 @@ the parent and not taken from the worker's report: source only 1, source plus do
 
 L5 above still records 8 of 8 because that is what was observed when it was written;
 the current count is 25.
+
+L8. The native review owed for Risk item 5 could not produce a verdict. Two group
+runs were offered and both ended in the same transport failure: a reviewer model
+spent its entire 32768-token output budget on reasoning and emitted no text, first
+`nan/qwen3.8-flash` on the readability lens and then `nan/glm5.3-flash` on the risk
+lens (`stopReason: length`, 32768 of 32768 reasoning tokens, one text block, zero
+text). The failing input was 993 tokens, so the candidate is not the cause: the
+ceiling is. Both runs left `mutation_performed: false` and prepared no reviewer, so
+no authority was created and no result was invented. The lineage
+`review-037720b2f97f2af2` stays in `reviewing` with three pending collect slots.
+
+That is a defect of the review relay configuration, not of this work unit. It is
+recorded here as an unavailable check, not as a passed one. The independent verifier
+did run, and its four findings are the two commits of this follow-up branch.
