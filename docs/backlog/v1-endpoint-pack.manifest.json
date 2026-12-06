@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "repository": "borjalofe/dev-mcp",
+  "objects": [
+    {
+      "key": "epic-e1-contract",
+      "kind": "issue",
+      "title": "[EPIC] E1 Contract as input, and the package that validates it",
+      "labels": [
+        "epic"
+      ],
+      "milestone": 1,
+      "body": "## Concern\nThe endpoint document is validated before anything is generated, and the package that does the validating is reproducible. Every emitter downstream can assume a document that already passed the schema and the semantic checks.\n\n## Exit criterion\nAn invalid document is refused with one actionable message naming the violation, and no file is written.\n\n## Work units\n- 1. Package skeleton with the pinned dependency matrix\n- 2. Contract loader, validator and semantic checks\n\n## Trace\nMilestone M1 Generator core. Closes when its work units are merged."
+    },
+    {
+      "key": "epic-e2-scaffolding",
+      "kind": "issue",
+      "title": "[EPIC] E2 Scaffolding",
+      "labels": [
+        "epic"
+      ],
+      "milestone": 1,
+      "body": "## Concern\n`init` and its template set: the project a generated endpoint lands in.\n\n## Exit criterion\n`init` into an empty directory produces a project whose `tsc --noEmit`, `npm test` and `npm run build` are green, pinned by a golden test.\n\n## Work units\n- 3. `init` with the project template set and a golden test\n\n## Trace\nMilestone M1 Generator core."
+    },
+    {
+      "key": "epic-e3-endpoints",
+      "kind": "issue",
+      "title": "[EPIC] E3 Endpoint emission",
+      "labels": [
+        "epic"
+      ],
+      "milestone": 2,
+      "body": "## Concern\n`add endpoint`, its four pattern emitters and its refusals.\n\n## Exit criterion\nEvery v1 pattern is emitted, each with an e2e test against the in-memory adapter, and every path that cannot be honoured is refused instead of written.\n\n## Work units\n- 4. Module marker insertion and the refusal paths\n- 5. `individual-query` emitter\n- 6. `field-update` emitter\n- 7. `resource-create` emitter\n- 8. `collection-query` emitter\n- 9. `--print` dry run\n\n## Trace\nMilestone M2 Endpoint generation."
+    },
+    {
+      "key": "epic-e4-mcp",
+      "kind": "issue",
+      "title": "[EPIC] E4 MCP surface",
+      "labels": [
+        "epic"
+      ],
+      "milestone": 3,
+      "body": "## Concern\nThe two operations exposed as MCP tools over one shared core, so the CLI and the MCP server cannot drift.\n\n## Exit criterion\nAn MCP client call produces the same result as the CLI, proven by a test that runs both against the same document.\n\n## Work units\n- 10. The two operations as MCP tools\n\n## Trace\nMilestone M3 Public release."
+    },
+    {
+      "key": "epic-e5-release",
+      "kind": "issue",
+      "title": "[EPIC] E5 Release engineering",
+      "labels": [
+        "epic"
+      ],
+      "milestone": 3,
+      "body": "## Concern\nDocs, ADRs, CI and publishing.\n\n## Exit criterion\nThe README demo has been executed as written, both ADRs are accepted, and the release workflow publishes only under explicit human authorization.\n\n## Work units\n- 11. README and the two ADRs\n- 12. CI and release workflow\n\n## Trace\nMilestone M3 Public release."
+    },
+    {
+      "key": "issue-01-skeleton",
+      "kind": "issue",
+      "title": "[UPDATE] 1. Package skeleton with the pinned dependency matrix",
+      "labels": [],
+      "milestone": 1,
+      "body": "## Scope\n`package.json` for `@borjalofe/dev-mcp` version `0.1.0`, license MIT, Node 22, TypeScript strict, jest with one unit and one e2e project, and a `bin` entry named `dev-mcp`. Every dependency pinned to the exact version of the v1 pack document, with no ranges.\n\n## Not in scope\nAny generator logic, any template, any CI workflow.\n\n## Acceptance\n`npm ci` resolves from a clean checkout; `tsc --noEmit` passes on the empty tree; `npm test` exits 0 with zero suites because the no-tests behaviour is explicit rather than accidental.\n\n## Evidence\nThe output of the three commands plus the resolved version list.\n\n## Notes\nThe version matrix lives in `docs/proposals/v1-endpoint-pack.md`. If a pin changes, that document changes first.\n\n## Trace\nParent concern: E1. One branch `issue/<n>-<slug>`, one pull request that closes this issue, one Conventional Commit work unit."
+    },
+    {
+      "key": "issue-02-validator",
+      "kind": "issue",
+      "title": "[UPDATE] 2. Contract loader, validator and semantic checks",
+      "labels": [],
+      "milestone": 1,
+      "body": "## Scope\nLoad `docs/proposals/v1-endpoint.schema.json`, validate a document against it, then run the semantic checks: path parameters bound to use case input, declared responses agreeing with the status codes used, pattern compatible with method, identifier declared as a field, error responses carrying a code, unique criterion ids. One actionable message per violation, naming its location.\n\n## Not in scope\nEmission and any file write.\n\n## Acceptance\nThe shipped example passes. Each of the 15 structural and 8 semantic mutations in the validation script is a unit test that the loader rejects with its expected message.\n\n## Evidence\nA table mapping each test name to the violation it proves.\n\n## Trace\nParent concern: E1. One branch, one pull request, one Conventional Commit work unit."
+    },
+    {
+      "key": "issue-03-init",
+      "kind": "issue",
+      "title": "[UPDATE] 3. init with the project template set and a golden test",
+      "labels": [],
+      "milestone": 1,
+      "body": "## Scope\nA PlopJS generator plus Handlebars templates for the generated project tree: version guard, health endpoint, error filter, REST container, README banner, `package.json` and `tsconfig`. `init` writes into an empty directory only.\n\n## Not in scope\nEndpoints, database, Docker.\n\n## Acceptance\n`init` into an empty directory produces a project where `tsc --noEmit`, `npm test` and `npm run build` are green. A golden test pins the emitted tree byte for byte. A non-empty destination and an existing `package.json` are both refused without writing.\n\n## Evidence\nThe three command outputs plus the golden diff.\n\n## Trace\nParent concern: E2. One branch, one pull request, one Conventional Commit work unit."
+    },
+    {
+      "key": "issue-04-markers",
+      "kind": "issue",
+      "title": "[UPDATE] 4. Module marker insertion and the refusal paths",
+      "labels": [],
+      "milestone": 2,
+      "body": "## Scope\nInsert providers and controllers between `// dev-mcp:providers:start` and `// dev-mcp:providers:end`, abort naming the exact expected markers when they are absent, and refuse to overwrite a file this tool did not generate.\n\n## Not in scope\nThe four pattern emitters.\n\n## Acceptance\nOne test per refusal, each proving no partial write was left behind. A second endpoint on the same module patches once and stays idempotent.\n\n## Evidence\nThe refusal test names plus the diff of a double run proving a single patch.\n\n## Notes\nThis is the riskiest work unit in the backlog: it edits files the human owns. Markers were chosen over an AST rewrite because an AST rewrite would silently reformat a file nobody asked it to touch.\n\n## Trace\nParent concern: E3. One branch, one pull request, one Conventional Commit work unit."
+    },
+    {
+      "key": "issue-05-individual-query",
+      "kind": "issue",
+      "title": "[UPDATE] 5. individual-query emitter",
+      "labels": [],
+      "milestone": 2,
+      "body": "## Scope\nEmit the `individual-query` pattern: controller, DTO with Zod validation, use case against the repository port, in-memory adapter, error mapping, OpenAPI decorators and an e2e test.\n\n## Not in scope\nThe other three patterns and any persistence beyond the in-memory adapter.\n\n## Acceptance\nThe `stories` of the example document for this pattern hold. A missing `X-API-Version` header returns 400 and leaves stored data unchanged.\n\n## Evidence\nThe e2e output plus the generated file list.\n\n## Trace\nParent concern: E3. One branch, one pull request, one Conventional Commit work unit."
+    },
+    {
+      "key": "issue-06-field-update",
+      "kind": "issue",
+      "title": "[UPDATE] 6. field-update emitter",
+      "labels": [],
+      "milestone": 2,
+      "body": "## Scope\nEmit the `field-update` pattern with the same slice as issue 5: controller, Zod DTO, use case over the repository port, in-memory adapter, error mapping, OpenAPI decorators, e2e test.\n\n## Not in scope\nThe other three patterns.\n\n## Acceptance\nThe `stories` of the example document for this pattern hold, including the not-found and version-conflict outcomes. A missing `X-API-Version` header returns 400 and leaves stored data unchanged.\n\n## Evidence\nThe e2e output plus the generated file list.\n\n## Trace\nParent concern: E3. One branch, one pull request, one Conventional Commit work unit."
+    },
+    {
+      "key": "issue-07-resource-create",
+      "kind": "issue",
+      "title": "[UPDATE] 7. resource-create emitter",
+      "labels": [],
+      "milestone": 2,
+      "body": "## Scope\nEmit the `resource-create` pattern with the same slice as issue 5: controller, Zod DTO, use case over the repository port, in-memory adapter, error mapping, OpenAPI decorators, e2e test.\n\n## Not in scope\nThe other three patterns, and any identifier generation strategy beyond the one the document declares.\n\n## Acceptance\nThe `stories` of the example document for this pattern hold, including the validation and conflict outcomes. A missing `X-API-Version` header returns 400 and leaves stored data unchanged.\n\n## Evidence\nThe e2e output plus the generated file list.\n\n## Trace\nParent concern: E3. One branch, one pull request, one Conventional Commit work unit."
+    },
+    {
+      "key": "issue-08-collection-query",
+      "kind": "issue",
+      "title": "[UPDATE] 8. collection-query emitter",
+      "labels": [],
+      "milestone": 2,
+      "body": "## Scope\nEmit the `collection-query` pattern: controller, query DTO with Zod validation, use case over the repository port, in-memory adapter, error mapping, OpenAPI decorators, e2e test. Pagination starts at page 1 with size 25 and a maximum of 100, with the filter, search and sort grammar the pack document fixes.\n\n## Not in scope\nThe other three patterns, and the wider query grammar deferred to v2.\n\n## Acceptance\nThe `stories` of the example document for this pattern hold, including a page and size outside their bounds being refused. A missing `X-API-Version` header returns 400 and leaves stored data unchanged.\n\n## Evidence\nThe e2e output plus the generated file list.\n\n## Trace\nParent concern: E3. One branch, one pull request, one Conventional Commit work unit."
+    },
+    {
+      "key": "issue-09-print",
+      "kind": "issue",
+      "title": "[UPDATE] 9. --print dry run",
+      "labels": [],
+      "milestone": 2,
+      "body": "## Scope\n`--print` renders the resolved file list and every write or modification without touching disk.\n\n## Not in scope\nAny change to what a real run emits.\n\n## Acceptance\nThe output for the shipped example is stable across runs, and it matches the files a real run then creates.\n\n## Evidence\nBoth outputs side by side, plus a test proving the disk is unchanged after `--print`.\n\n## Trace\nParent concern: E3. One branch, one pull request, one Conventional Commit work unit."
+    },
+    {
+      "key": "issue-10-mcp-tools",
+      "kind": "issue",
+      "title": "[UPDATE] 10. The two operations as MCP tools",
+      "labels": [],
+      "milestone": 3,
+      "body": "## Scope\nOne core module used by both the CLI and an MCP server over the local stdio transport, with tool schemas mirroring the CLI options.\n\n## Not in scope\nAny HTTP transport, any server-side state, any remote deployment.\n\n## Acceptance\nAn MCP client call produces the same result as the CLI, proven by a test that runs both against the same document.\n\n## Evidence\nThe test output, plus the tool schema compared field by field with the CLI options.\n\n## Trace\nParent concern: E4. One branch, one pull request, one Conventional Commit work unit."
+    },
+    {
+      "key": "issue-11-readme-adr",
+      "kind": "issue",
+      "title": "[UPDATE] 11. README and the two ADRs",
+      "labels": [],
+      "milestone": 3,
+      "body": "## Scope\nA README with the three-command demo and an explicit statement that nothing persists, and two ADRs: contract as input, and marker-based module patching with the AST alternative and why it was rejected.\n\n## Not in scope\nAny claim the demo does not reproduce.\n\n## Acceptance\nThe demo in the README was executed as written on a clean machine state, not paraphrased. Both ADRs record the decision and the rejected alternative.\n\n## Evidence\nThe terminal transcript of the demo, plus the two ADR files.\n\n## Trace\nParent concern: E5. One branch, one pull request, one Conventional Commit work unit."
+    },
+    {
+      "key": "issue-12-ci-release",
+      "kind": "issue",
+      "title": "[UPDATE] 12. CI and release workflow",
+      "labels": [],
+      "milestone": 3,
+      "body": "## Scope\nGitHub Actions running `tsc --noEmit` and the test suite on Node 22, a check that the tag matches the package version, and OIDC trusted publishing. The `@borjalofe` scope must exist on npm before trusted publishing can be configured.\n\n## Not in scope\nAny local tag, any local push, any publish without explicit authorization.\n\n## Acceptance\nA green run on the default branch. A published `0.1.0` only under explicit human authorization.\n\n## Evidence\nThe workflow run URL and the registry page for the published version.\n\n## Trace\nParent concern: E5. One branch, one pull request, one Conventional Commit work unit."
+    }
+  ],
+  "approval": {
+    "decision": "approved",
+    "repository": "borjalofe/dev-mcp",
+    "draft_digest": "cf59de9d64ea6398c5240079836f8983dedf07755fe50a499fd95f0e1ac682f3"
+  }
+}
