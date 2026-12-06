@@ -1,0 +1,129 @@
+# v1 endpoint pack for REST APIs
+
+Status: proposal, nothing implemented, nothing committed. This document narrows the scope of `mvp-generation-contract.md`; it does not replace it. The 17 sections stay as the v2 reference, and the v1 format is declared compatible with its vocabulary so a v1 document migrates without a rewrite.
+
+Labels: **AGREED** is a human decision. **PROPOSED** is a reviewable technical choice. **PENDING** is unfinished work with a named gap.
+
+## 1. Goal
+
+Ship a public `@borjalofe/dev-mcp` that generates REST endpoints, and nothing else yet. Someone runs two commands, gets a NestJS project with working endpoints, and `npm test` passes offline without a database, Docker or network.
+
+## 2. Scope decision
+
+**AGREED:** v1 is self-contained (`init` emits a project, `add endpoint` adds endpoints) and stores data in memory behind a repository interface.
+
+**AGREED:** REST only. The representation choice is a `const`, so a Siren project cannot be described and no Siren code path exists.
+
+The reason for self-containment is structural, not aesthetic: in the 17-section contract an endpoint document references `useCase.mode: "existing"` and `body: "resource"` with neither shape defined. A standalone generator cannot resolve that, so v1 declares both inline.
+
+| Kept from the main contract | Deferred to v2 |
+| --- | --- |
+| Contract-as-input, schema as the validation gate | CRUD resource generation once per resource |
+| Endpoint as the generation unit | Relations: cardinality, ownership, generated SQL |
+| Mandatory version header with 400 | Soft delete, restore semantics, `resource-delete` pattern |
+| REST object container with `pagination` | Siren representation and actions |
+| Domain error codes mapped to HTTP status | Import and export, retention, CSV encoding |
+| Stories with acceptance criteria and examples | Query grammar beyond the four v1 patterns |
+| Test-first acceptance and honest incompleteness | Prisma, PostgreSQL, migrations, Docker, Compose |
+| ADR and README cadence | Git action pack, work-unit commits |
+| | Authoring shorthand and per-operation presets |
+
+## 3. Commands
+
+```text
+npx @borjalofe/dev-mcp init --name product-api [--dir .] [--version-header X-API-Version]
+npx @borjalofe/dev-mcp add endpoint <document.json> [--print] [--dir .]
+```
+
+`--print` renders the resolved file list and every path it would write or modify, and writes nothing. `add endpoint` refuses a destination that is not a v1 project, and refuses to overwrite a file it did not generate. Neither command runs a network request.
+
+## 4. Generated project (`init`)
+
+```text
+package.json            nest, zod, swagger, jest, supertest
+tsconfig.json           strict
+jest.config.js          unit + e2e projects
+src/main.ts             bootstrap, version guard, error filter, honest README banner
+src/app.module.ts
+src/version/            header constant, decorator, guard
+src/health/             liveness and readiness
+src/common/errors/      domain error, HTTP mapping, stable error body
+src/common/http/        REST container with pagination metadata
+test/smoke.e2e-spec.ts
+README.md
+```
+
+No ESLint or Prettier in v1 on purpose: the quality gate is `tsc --noEmit` plus tests. Lint config is surface that does not make the generated API more correct.
+
+## 5. Generated endpoint (`add endpoint`)
+
+One endpoint adds one module slice, and rewrites only files carrying a generated marker:
+
+```text
+src/<module>/<module>.module.ts                  created or patched between markers
+src/<module>/<operation>.controller.ts
+src/<module>/dto/<input>.dto.ts                  zod schema plus a validation pipe
+src/<module>/domain/<resource>.entity.ts
+src/<module>/ports/<resource>.repository.ts
+src/<module>/adapters/in-memory-<resource>.repository.ts
+src/<module>/use-cases/<useCase>.use-case.ts
+src/<module>/<resource>.errors.ts
+test/<operation>.e2e-spec.ts
+```
+
+**PROPOSED, and the riskiest part of v1:** module patching is marker-based, not AST-based. Generated modules carry `// dev-mcp:providers:start` and `// dev-mcp:providers:end`; the generator inserts only there and aborts with the exact expected markers when they are absent. An AST rewrite would silently reformat a file the human owns.
+
+OpenAPI is served at runtime from the decorators. No static document is written, so it cannot drift from the code.
+
+## 6. Input format
+
+Schema: `docs/proposals/v1-endpoint.schema.json`, format `0.1.0`, one document per endpoint. Example: `docs/proposals/examples/v1/set-product-active.endpoint.json`.
+
+A document declares `project`, one `endpoint` with its `resource`, `useCase`, `request`, `responses`, and `stories`. The resource and the use case are inline, which is the one deliberate departure from 1.1.0. Field vocabulary (`valueType`, `requestBinding`, `response`) is reused unchanged.
+
+**AGREED pattern subset:** `individual-query`, `collection-query`, `resource-create`, `field-update`. Methods are `GET`, `POST` and `PATCH`. `DELETE` is excluded because soft delete is a resource invariant, and a v1 endpoint has no resource lifecycle to inherit.
+
+## 7. Verification, and what makes it credible
+
+- Generated project: `tsc --noEmit` clean, `npm test` green with unit and supertest e2e tests booting Nest with the in-memory adapter.
+- Generator: golden test proving a fixed document produces byte-identical output, plus a rejection battery on the schema so the gate can fail.
+- Refusal test: a non-empty destination and an unmarked module are both rejected, with no partial write.
+- No network, no database, no Docker in any check.
+
+## 8. Definition of done for the public release
+
+**AGREED:** package name `@borjalofe/dev-mcp`, license MIT, version `0.1.0`, public npm.
+
+Mitigations for the longer invocation: the README shows the full scoped command, and a `bin` entry named `dev-mcp` keeps local usage short once installed. The unscoped `dev-mcp` was unclaimed at check time and was declined, so `npx dev-mcp` is not the documented path.
+
+The scope must exist on npm under the `borjalofe` account before OIDC trusted publishing can be configured; creating the scope is part of the release step, not of implementation.
+
+Remaining release work: CI running tests and `tsc` on Node 22, README with the three-command demo, OIDC trusted publishing. Publishing, tagging and any push remain human decisions.
+
+## 9. Costs and risks
+
+- Nothing persists. The README must say it in the first paragraph, and no endpoint may imply durability.
+- One module per endpoint, so a second endpoint on the same module is the first real test of module patching.
+- The in-memory adapter is a v2 swap point only if the use case depends on the port. That is a design constraint on the emitters, not a comment.
+- A public v1 with an empty claim gets reviewed once. Everything above must actually run before the release.
+
+## 10. Open decision
+
+**PENDING:** authorization to start implementation. Creating the package needs `npm install` in a new package directory, which the current limit forbids. Until it is lifted this document is the whole deliverable, and section 11 is the plan that starts the moment it is.
+
+Resolved: package name `@borjalofe/dev-mcp`; license MIT.
+
+## 11. Implementation plan, pending authorization
+
+Order matters: each step is verifiable alone, and the riskiest step comes before the parts that depend on it.
+
+1. Package skeleton: `package.json` with the pinned matrix (Plop 4.0.5, Handlebars 4.7.10, `@modelcontextprotocol/sdk` 1.32.2, Zod 4.6.7, TypeScript 6.0.2), `tsconfig` strict, jest, `bin` entry.
+2. Document loader and validator: schema load, format check, semantic checks from section 7, one clear error message per violation.
+3. `init` with the fixed project template set, then a golden test on the emitted tree.
+4. `add endpoint` emitters for one pattern, with the module-marker insertion and the refusal paths (unmarked module, non-empty destination, file not generated by this tool).
+5. Remaining three patterns, each with its e2e test against the in-memory adapter.
+6. `--print` dry run and the resolved file list.
+7. MCP surface: the two operations exposed as tools, sharing one core with the CLI.
+8. README, the two ADRs (contract-as-input, marker-based module patching), CI on Node 22.
+
+Steps 1 to 4 produce the first demonstrable release candidate; step 7 gates the MCP claim, which is the product name.

@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "1.1.0",
+  "kind": "endpoint",
+  "project": {
+    "name": "product-api",
+    "profile": "nestjs-prisma-postgresql",
+    "architecture": "modular-layered",
+    "api": {
+      "representation": "siren",
+      "versioning": {
+        "header": "X-API-Version",
+        "supportedVersions": ["1"],
+        "required": true,
+        "missingVersionStatus": 400
+      }
+    }
+  },
+  "endpoint": {
+    "operationId": "setProductActive",
+    "module": "products",
+    "method": "PATCH",
+    "path": "/products/:uid/active",
+    "useCase": {"mode": "existing", "feature": "setProductActive"},
+    "request": [
+      {"source": "path", "name": "uid", "target": "uid"},
+      {"source": "body", "name": "active", "target": "active"}
+    ],
+    "responses": [
+      {"status": 200, "body": "resource"},
+      {"status": 400, "body": "none"},
+      {"status": 404, "body": "none", "error": "PRODUCT_NOT_FOUND"}
+    ]
+  },
+  "stories": [
+    {
+      "id": "E-ACTIVE",
+      "title": "Expose the product activation use case over HTTP",
+      "acceptanceCriteria": [
+        {
+          "id": "E-ACTIVE-OK",
+          "statement": "Translate a successful use-case result into 200 with the resource representation selected by the project.",
+          "testLevels": ["e2e"],
+          "examples": [
+            {
+              "given": "An existing active product and a body of {\"active\": false} with a supported X-API-Version.",
+              "when": "PATCH /products/:uid/active is called.",
+              "then": "HTTP 200 with the updated product and active reported as false."
+            }
+          ]
+        },
+        {
+          "id": "E-ACTIVE-NOT-FOUND",
+          "statement": "Map PRODUCT_NOT_FOUND to HTTP 404 without exposing internal state.",
+          "testLevels": ["e2e"],
+          "examples": [
+            {
+              "given": "An identifier that does not match an active product.",
+              "when": "PATCH /products/:uid/active is called.",
+              "then": "HTTP 404 with the documented error body and no data change."
+            }
+          ]
+        },
+        {
+          "id": "E-ACTIVE-VERSION",
+          "statement": "Inherit the mandatory version header rule from the project contract.",
+          "testLevels": ["e2e"],
+          "examples": [
+            {
+              "given": "A valid body and no X-API-Version header.",
+              "when": "PATCH /products/:uid/active is called.",
+              "then": "HTTP 400 with the documented missing-version error and no data change."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

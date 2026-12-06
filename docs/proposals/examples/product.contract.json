@@ -1,0 +1,148 @@
+{
+  "schemaVersion": "1.1.0",
+  "kind": "crud",
+  "project": {
+    "name": "product-api",
+    "profile": "nestjs-prisma-postgresql",
+    "architecture": "modular-layered",
+    "api": {
+      "representation": "siren",
+      "versioning": {
+        "header": "X-API-Version",
+        "supportedVersions": ["1"],
+        "required": true,
+        "missingVersionStatus": 400
+      }
+    }
+  },
+  "resource": {
+    "name": "product",
+    "pluralName": "products",
+    "identifier": {"name": "uid", "type": "uuid", "generated": true, "readonly": true},
+    "fields": [
+      {"name": "sku", "type": "string", "required": true, "unique": true, "visible": true, "filterable": true},
+      {"name": "name", "type": "string", "required": true, "visible": true, "filterable": true},
+      {"name": "weight", "type": "number", "required": true, "visible": true, "filterable": true},
+      {"name": "active", "type": "boolean", "required": true, "visible": true, "filterable": true}
+    ],
+    "relations": []
+  },
+  "operations": {
+    "create": true,
+    "retrieve": true,
+    "list": true,
+    "update": "partial",
+    "delete": "soft",
+    "import": {"formats": ["json", "csv"], "acceptance": "partial", "resumable": true},
+    "export": {"formats": ["json", "csv"], "scope": "all-matching"}
+  },
+  "query": {
+    "pagination": "page",
+    "search": {"fields": ["sku", "name"], "modes": ["partial", "exact"]},
+    "filtersOperator": "and",
+    "searchFieldsOperator": "or",
+    "filtersWithSearchOperator": "and",
+    "sortableFields": ["sku", "name", "weight", "active"]
+  },
+  "deletion": {"mode": "soft", "exposeDeleted": false, "reserveUniqueValues": true},
+  "stories": [
+    {
+      "id": "P-MANAGE",
+      "title": "Manage product records without losing meaningful input values",
+      "acceptanceCriteria": [
+        {
+          "id": "P-CREATE",
+          "statement": "Create a product with a server-generated UUID and preserve every supplied writable value, including false, zero and empty strings when the field contract permits them.",
+          "testLevels": ["unit", "integration", "e2e"],
+          "examples": [{
+            "given": "No product with SKU DEMO-001 exists and the request has X-API-Version: 1.",
+            "when": "Create with sku=DEMO-001, name=Demo product, weight=0, active=false.",
+            "then": "The proposed response is 201 with a Siren product entity and a generated UUID; PostgreSQL stores weight=0 and active=false unchanged."
+          }]
+        },
+        {
+          "id": "P-UNIQUE",
+          "statement": "Reject duplicate SKUs, including values reserved by logically deleted products, without creating or modifying a product.",
+          "testLevels": ["integration", "e2e"],
+          "examples": [{
+            "given": "A logically deleted product reserves SKU DEMO-001.",
+            "when": "Create another product using SKU DEMO-001.",
+            "then": "The proposed response is 409; no new product is created and the deleted product remains unchanged."
+          }]
+        },
+        {
+          "id": "P-QUERY",
+          "statement": "Compose filters with AND, searched fields with OR, then filters AND search; paginate and sort visible fields in an object collection container.",
+          "testLevels": ["unit", "integration", "e2e"],
+          "examples": [{
+            "given": "Active products with SKU AA and name Box, SKU BB and name AA box, plus an inactive product with SKU CC and name AA exist.",
+            "when": "List with active=true and partial search AA over sku/name, ordered by sku ascending.",
+            "then": "The Siren collection contains only AA followed by BB, excludes CC, and reports pagination separately from embedded product properties."
+          }]
+        },
+        {
+          "id": "P-PATCH",
+          "statement": "Only supplied writable properties change during PATCH; false and zero are not treated as absence.",
+          "testLevels": ["unit", "integration", "e2e"],
+          "examples": [{
+            "given": "A product has weight=2, active=true and name=Original.",
+            "when": "PATCH only weight=0 and active=false.",
+            "then": "Weight becomes 0, active becomes false, and name remains Original; the proposed response is 200."
+          }]
+        },
+        {
+          "id": "P-DELETE",
+          "statement": "Soft deletion retains unique reservations and excludes the product from all public reads, modifications, searches and exports.",
+          "testLevels": ["integration", "e2e"],
+          "examples": [{
+            "given": "A product exists with SKU DEMO-002.",
+            "when": "Delete it, then retrieve, patch, list, search and export.",
+            "then": "The proposed delete response is 204; retrieve/patch return 404; collections and files exclude it; another create with its SKU conflicts."
+          }]
+        }
+      ]
+    },
+    {
+      "id": "P-TRANSFER",
+      "title": "Import and export product data with resumable partial acceptance",
+      "acceptanceCriteria": [
+        {
+          "id": "P-IMPORT",
+          "statement": "Accept valid records, report invalid and duplicate records, and resume the same operation without recreating accepted products.",
+          "testLevels": ["unit", "integration", "e2e"],
+          "examples": [{
+            "given": "A well-formed file has four rows: valid SKU NEW-A; invalid numeric weight; duplicate of an existing SKU; valid SKU NEW-B. Both JSON and CSV fixtures express these same records.",
+            "when": "Import with one operation key, interrupt after NEW-A is checkpointed, then resume with the identical payload.",
+            "then": "Exactly NEW-A and NEW-B are created once; final counts are accepted=2 and rejected=2, with original row identities and reasons. Existing products remain unchanged."
+          }]
+        },
+        {
+          "id": "P-EXPORT",
+          "statement": "Export all matching active rows in the selected order, not merely the displayed page; preserve typed values in JSON and CSV.",
+          "testLevels": ["unit", "integration", "e2e"],
+          "examples": [{
+            "given": "There are 30 matching non-deleted products and a deleted matching product; the displayed page contains 25 records.",
+            "when": "Export in JSON and CSV using the same filters, search and ordering as the list.",
+            "then": "Each file contains all 30 matching non-deleted products in the selected order; zero/false are preserved and the deleted product is absent."
+          }]
+        }
+      ]
+    },
+    {
+      "id": "P-HTTP",
+      "title": "Require explicit API version selection",
+      "acceptanceCriteria": [
+        {
+          "id": "P-VERSION",
+          "statement": "Reject requests missing X-API-Version with HTTP 400 Bad Request and no data write.",
+          "testLevels": ["e2e"],
+          "examples": [{
+            "given": "A valid create body and no X-API-Version header.",
+            "when": "POST to /products/.",
+            "then": "HTTP 400 Bad Request with the documented missing-version error; no product or import progress record is created."
+          }]
+        }
+      ]
+    }
+  ]
+}

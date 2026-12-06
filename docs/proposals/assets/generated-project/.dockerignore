@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+dist
+coverage
+test-results
+reports
+docs
+*.md
+.env
+.env.*
+.npmrc
+!.env.example
+*.log

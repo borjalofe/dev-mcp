@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "1.1.0",
+  "kind": "feature",
+  "project": {
+    "name": "product-api",
+    "profile": "nestjs-prisma-postgresql",
+    "architecture": "modular-layered",
+    "api": {
+      "representation": "siren",
+      "versioning": {
+        "header": "X-API-Version",
+        "supportedVersions": ["1"],
+        "required": true,
+        "missingVersionStatus": 400
+      }
+    }
+  },
+  "feature": {
+    "name": "setProductActive",
+    "module": "products",
+    "input": [
+      {"name": "uid", "type": "uuid", "required": true},
+      {"name": "active", "type": "boolean", "required": true}
+    ],
+    "output": {"kind": "resource", "resource": "product", "cardinality": "one"},
+    "resources": [{"resource": "product", "access": "write"}],
+    "transaction": "required",
+    "implementation": {"strategy": "pattern", "pattern": "field-update"},
+    "errors": [
+      {
+        "code": "PRODUCT_NOT_FOUND",
+        "condition": "No active product has the supplied identifier; deleted products are treated as nonexistent."
+      }
+    ]
+  },
+  "stories": [
+    {
+      "id": "F-ACTIVE",
+      "title": "Activate and deactivate a single product",
+      "acceptanceCriteria": [
+        {
+          "id": "F-ACTIVE-SET",
+          "statement": "Persist the requested value of active for an existing product and return the updated resource.",
+          "testLevels": ["unit", "integration", "e2e"],
+          "examples": [
+            {
+              "given": "An active product expires and the request sets active to false.",
+              "when": "The use case runs with that identifier and false.",
+              "then": "The stored value is false, the returned resource reports false, and no other field changes."
+            }
+          ]
+        },
+        {
+          "id": "F-ACTIVE-MISSING",
+          "statement": "Report PRODUCT_NOT_FOUND for a missing or logically deleted product and write nothing.",
+          "testLevels": ["integration", "e2e"],
+          "examples": [
+            {
+              "given": "A product that was logically deleted and one identifier that never existed.",
+              "when": "The use case runs with each identifier.",
+              "then": "Both produce PRODUCT_NOT_FOUND, no row is updated and no partial state is committed."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

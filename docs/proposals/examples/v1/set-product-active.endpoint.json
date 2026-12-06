@@ -1,0 +1,98 @@
+{
+  "schemaVersion": "0.1.0",
+  "kind": "endpoint",
+  "project": {
+    "name": "product-api",
+    "packageName": "product-api",
+    "api": {
+      "versionHeader": "X-API-Version",
+      "supportedVersions": ["1"],
+      "representation": "rest",
+      "missingVersionStatus": 400
+    }
+  },
+  "endpoint": {
+    "operationId": "setProductActive",
+    "module": "products",
+    "method": "PATCH",
+    "path": "/products/:uid/active",
+    "resource": {
+      "name": "product",
+      "pluralName": "products",
+      "identifier": "uid",
+      "fields": [
+        {"name": "uid", "type": "uuid", "required": true, "generated": true, "readonly": true},
+        {"name": "sku", "type": "string", "required": true, "unique": true},
+        {"name": "name", "type": "string", "required": true},
+        {"name": "active", "type": "boolean", "required": true},
+        {"name": "createdAt", "type": "date", "required": true, "generated": true, "readonly": true}
+      ]
+    },
+    "useCase": {
+      "name": "setProductActive",
+      "pattern": "field-update",
+      "input": [
+        {"name": "uid", "type": "uuid", "required": true},
+        {"name": "active", "type": "boolean", "required": true}
+      ],
+      "output": {"kind": "resource", "cardinality": "one"},
+      "errors": [
+        {"code": "PRODUCT_NOT_FOUND", "status": 404},
+        {"code": "VALIDATION_FAILED", "status": 400}
+      ]
+    },
+    "request": [
+      {"source": "path", "name": "uid", "target": "uid"},
+      {"source": "body", "name": "active", "target": "active"}
+    ],
+    "responses": [
+      {"status": 200, "body": "resource"},
+      {"status": 400, "body": "none", "error": "VALIDATION_FAILED"},
+      {"status": 404, "body": "none", "error": "PRODUCT_NOT_FOUND"}
+    ]
+  },
+  "stories": [
+    {
+      "id": "E-ACTIVE",
+      "title": "Expose product activation over REST",
+      "acceptanceCriteria": [
+        {
+          "id": "E-ACTIVE-OK",
+          "statement": "A successful update returns 200 with the product representation and the new value.",
+          "testLevels": ["unit", "e2e"],
+          "examples": [
+            {
+              "given": "An existing product with active true and a supported X-API-Version.",
+              "when": "PATCH /products/:uid/active is called with body {\"active\": false}.",
+              "then": "HTTP 200 and the returned product reports active as false."
+            }
+          ]
+        },
+        {
+          "id": "E-ACTIVE-NOT-FOUND",
+          "statement": "A missing identifier maps PRODUCT_NOT_FOUND to 404 without changing stored data.",
+          "testLevels": ["e2e"],
+          "examples": [
+            {
+              "given": "An identifier that matches no stored product.",
+              "when": "PATCH /products/:uid/active is called with a valid body.",
+              "then": "HTTP 404 with error code PRODUCT_NOT_FOUND and no product created."
+            }
+          ]
+        },
+        {
+          "id": "E-ACTIVE-VERSION",
+          "statement": "The version header is mandatory for this route.",
+          "testLevels": ["e2e"],
+          "examples": [
+            {
+              "given": "A valid body and no X-API-Version header.",
+              "when": "PATCH /products/:uid/active is called.",
+              "then": "HTTP 400 with error code VALIDATION_FAILED and no data change."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

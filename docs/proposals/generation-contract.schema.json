@@ -1,0 +1,397 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dev-mcp:proposal:generation-contract:1.1.0",
+  "title": "Proposed dev-mcp generation contract",
+  "description": "Review artifact, not a runtime implementation. Contract format 1.1.0 adds the feature and endpoint kinds without changing the CRUD shape defined by 1.0.0. Relation policies, pattern parameters, import tracking and the JSON file envelope remain PENDING and are deliberately not accepted here. Semantic cross-reference and effective-target checks are additional requirements.",
+  "oneOf": [
+    {"$ref": "#/$defs/crudDocument"},
+    {"$ref": "#/$defs/featureDocument"},
+    {"$ref": "#/$defs/endpointDocument"}
+  ],
+  "$defs": {
+    "name": {"type": "string", "pattern": "^[a-z][a-zA-Z0-9]*$", "maxLength": 63},
+    "moduleName": {"type": "string", "pattern": "^[a-z][a-zA-Z0-9]*$", "maxLength": 63},
+    "ruleId": {"type": "string", "pattern": "^[A-Z][A-Z0-9-]*$", "maxLength": 100},
+    "errorCode": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$", "maxLength": 100},
+    "text": {"type": "string", "minLength": 1},
+    "schemaVersion": {"const": "1.1.0"},
+    "formats": {"type": "array", "minItems": 2, "maxItems": 2, "uniqueItems": true, "items": {"enum": ["json", "csv"]}},
+    "valueType": {"enum": ["boolean", "date", "email", "number", "string", "uuid"]},
+
+    "stories": {
+      "type": "array", "minItems": 1,
+      "items": {"$ref": "#/$defs/story"}
+    },
+
+    "project": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "profile", "architecture", "api"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+        "profile": {"const": "nestjs-prisma-postgresql"},
+        "architecture": {"const": "modular-layered"},
+        "api": {
+          "type": "object", "additionalProperties": false,
+          "required": ["representation", "versioning"],
+          "properties": {
+            "representation": {"enum": ["rest", "siren"]},
+            "versioning": {
+              "type": "object", "additionalProperties": false,
+              "required": ["header", "supportedVersions", "required", "missingVersionStatus"],
+              "properties": {
+                "header": {"const": "X-API-Version"},
+                "supportedVersions": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[1-9][0-9]*$"}},
+                "required": {"const": true},
+                "missingVersionStatus": {"const": 400}
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "identifier": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "type", "generated", "readonly"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"}, "type": {"const": "uuid"},
+        "generated": {"const": true}, "readonly": {"const": true}
+      }
+    },
+
+    "field": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "type", "required"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "type": {"$ref": "#/$defs/valueType"},
+        "required": {"type": "boolean"},
+        "unique": {"type": "boolean", "default": false},
+        "visible": {"type": "boolean", "default": true},
+        "filterable": {"type": "boolean", "default": false},
+        "generated": {"type": "boolean", "default": false},
+        "readonly": {"type": "boolean", "default": false},
+        "isArray": {"type": "boolean", "default": false},
+        "nullable": {"type": "boolean", "default": false},
+        "defaultValue": {}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"isArray": {"const": true}}, "required": ["isArray"]},
+          "then": {"properties": {"defaultValue": {"type": ["array", "null"]}}},
+          "else": {"properties": {"defaultValue": {"not": {"type": "array"}}}}
+        },
+        {
+          "if": {"properties": {"nullable": {"const": true}}, "required": ["nullable"]},
+          "then": {},
+          "else": {"properties": {"defaultValue": {"not": {"type": "null"}}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "boolean"}}},
+          "then": {"properties": {"defaultValue": {"anyOf": [{"type": "boolean"}, {"type": "array", "items": {"type": "boolean"}}, {"type": "null"}]}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "number"}}},
+          "then": {"properties": {"defaultValue": {"anyOf": [{"type": "number"}, {"type": "array", "items": {"type": "number"}}, {"type": "null"}]}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "string"}}},
+          "then": {"properties": {"defaultValue": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}, {"type": "null"}]}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "date"}}},
+          "then": {"properties": {"defaultValue": {"anyOf": [{"type": "string", "format": "date-time"}, {"type": "array", "items": {"type": "string", "format": "date-time"}}, {"type": "null"}]}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "email"}}},
+          "then": {"properties": {"defaultValue": {"anyOf": [{"type": "string", "format": "email"}, {"type": "array", "items": {"type": "string", "format": "email"}}, {"type": "null"}]}}}
+        },
+        {
+          "if": {"properties": {"type": {"const": "uuid"}}},
+          "then": {"properties": {"defaultValue": {"anyOf": [{"type": "string", "format": "uuid"}, {"type": "array", "items": {"type": "string", "format": "uuid"}}, {"type": "null"}]}}}
+        }
+      ]
+    },
+
+    "featureValue": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "type"],
+      "description": "Use-case value definition. Persistence-only metadata such as uniqueness and visibility does not apply.",
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "type": {"$ref": "#/$defs/valueType"},
+        "required": {"type": "boolean"},
+        "isArray": {"type": "boolean", "default": false},
+        "nullable": {"type": "boolean", "default": false},
+        "generated": {"type": "boolean", "default": false},
+        "readonly": {"type": "boolean", "default": false},
+        "defaultValue": {}
+      }
+    },
+
+    "output": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["kind", "fields"],
+          "properties": {
+            "kind": {"const": "fields"},
+            "fields": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/featureValue"}}
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["kind", "resource", "cardinality"],
+          "properties": {
+            "kind": {"const": "resource"},
+            "resource": {"$ref": "#/$defs/name"},
+            "cardinality": {"enum": ["one", "many"]}
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {"kind": {"const": "none"}}
+        }
+      ]
+    },
+
+    "resourceEffect": {
+      "type": "object", "additionalProperties": false,
+      "required": ["resource", "access"],
+      "description": "Declared data effect of a use case. It is not a user authorization.",
+      "properties": {
+        "resource": {"$ref": "#/$defs/name"},
+        "access": {"enum": ["read", "write"]}
+      }
+    },
+
+    "pattern": {
+      "enum": ["individual-query", "collection-query", "resource-create", "field-update", "transactional-composition"],
+      "description": "Closed initial catalogue. Pattern parameters and guarantees are PENDING."
+    },
+
+    "implementation": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["strategy", "pattern"],
+          "properties": {
+            "strategy": {"const": "pattern"},
+            "pattern": {"$ref": "#/$defs/pattern"}
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["strategy", "reason", "expectedFiles", "acceptanceCriteria"],
+          "properties": {
+            "strategy": {"const": "handoff"},
+            "reason": {"$ref": "#/$defs/text"},
+            "expectedFiles": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+            "acceptanceCriteria": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/text"}}
+          }
+        }
+      ]
+    },
+
+    "domainError": {
+      "type": "object", "additionalProperties": false,
+      "required": ["code", "condition"],
+      "properties": {
+        "code": {"$ref": "#/$defs/errorCode"},
+        "condition": {"$ref": "#/$defs/text"}
+      }
+    },
+
+    "feature": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "module", "input", "output", "transaction", "implementation", "errors"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "module": {"$ref": "#/$defs/moduleName"},
+        "input": {"type": "array", "items": {"$ref": "#/$defs/featureValue"}},
+        "output": {"$ref": "#/$defs/output"},
+        "resources": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/resourceEffect"}},
+        "transaction": {"enum": ["none", "required"]},
+        "implementation": {"$ref": "#/$defs/implementation"},
+        "errors": {"type": "array", "items": {"$ref": "#/$defs/domainError"}}
+      }
+    },
+
+    "useCase": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["mode", "feature"],
+          "properties": {
+            "mode": {"const": "existing"},
+            "feature": {"$ref": "#/$defs/name"}
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["mode", "definition"],
+          "properties": {
+            "mode": {"const": "create"},
+            "definition": {"$ref": "#/$defs/feature"}
+          }
+        }
+      ]
+    },
+
+    "requestBinding": {
+      "type": "object", "additionalProperties": false,
+      "required": ["source", "name", "target"],
+      "properties": {
+        "source": {"enum": ["body", "query", "path"]},
+        "name": {"$ref": "#/$defs/name"},
+        "target": {"$ref": "#/$defs/name"}
+      }
+    },
+
+    "response": {
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "body"],
+      "properties": {
+        "status": {"type": "integer", "minimum": 100, "maximum": 599},
+        "body": {"enum": ["resource", "collection", "none"]},
+        "error": {"$ref": "#/$defs/errorCode"}
+      }
+    },
+
+    "endpoint": {
+      "type": "object", "additionalProperties": false,
+      "required": ["operationId", "module", "method", "path", "useCase", "responses"],
+      "properties": {
+        "operationId": {"$ref": "#/$defs/name"},
+        "module": {"$ref": "#/$defs/moduleName"},
+        "method": {"enum": ["GET", "POST", "PATCH", "PUT", "DELETE"]},
+        "path": {"type": "string", "pattern": "^/", "maxLength": 2000},
+        "useCase": {"$ref": "#/$defs/useCase"},
+        "request": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/requestBinding"}},
+        "responses": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/response"}}
+      }
+    },
+
+    "resource": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "pluralName", "identifier", "fields", "relations"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"}, "pluralName": {"$ref": "#/$defs/name"},
+        "identifier": {"$ref": "#/$defs/identifier"},
+        "fields": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/field"}},
+        "relations": {"type": "array", "maxItems": 0, "description": "Relation-policy schema is PENDING; this slice validates relation-free resources."}
+      }
+    },
+
+    "operations": {
+      "type": "object", "additionalProperties": false,
+      "required": ["create", "retrieve", "list", "update", "delete", "import", "export"],
+      "properties": {
+        "create": {"const": true}, "retrieve": {"const": true}, "list": {"const": true},
+        "update": {"const": "partial"}, "delete": {"const": "soft"},
+        "import": {
+          "type": "object", "additionalProperties": false,
+          "required": ["formats", "acceptance", "resumable"],
+          "properties": {"formats": {"$ref": "#/$defs/formats"}, "acceptance": {"const": "partial"}, "resumable": {"const": true}}
+        },
+        "export": {
+          "type": "object", "additionalProperties": false,
+          "required": ["formats", "scope"],
+          "properties": {"formats": {"$ref": "#/$defs/formats"}, "scope": {"const": "all-matching"}}
+        }
+      }
+    },
+
+    "query": {
+      "type": "object", "additionalProperties": false,
+      "required": ["pagination", "search", "filtersOperator", "searchFieldsOperator", "filtersWithSearchOperator", "sortableFields"],
+      "properties": {
+        "pagination": {"const": "page"},
+        "search": {
+          "type": "object", "additionalProperties": false,
+          "required": ["fields", "modes"],
+          "properties": {
+            "fields": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/name"}},
+            "modes": {"type": "array", "minItems": 2, "maxItems": 2, "uniqueItems": true, "items": {"enum": ["partial", "exact"]}}
+          }
+        },
+        "filtersOperator": {"const": "and"}, "searchFieldsOperator": {"const": "or"},
+        "filtersWithSearchOperator": {"const": "and"},
+        "sortableFields": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/name"}}
+      }
+    },
+
+    "criterion": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "statement", "testLevels", "examples"],
+      "properties": {
+        "id": {"$ref": "#/$defs/ruleId"}, "statement": {"$ref": "#/$defs/text"},
+        "testLevels": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["unit", "integration", "e2e"]}},
+        "examples": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["given", "when", "then"],
+            "properties": {"given": {"$ref": "#/$defs/text"}, "when": {"$ref": "#/$defs/text"}, "then": {"$ref": "#/$defs/text"}}
+          }
+        }
+      }
+    },
+
+    "story": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "title", "acceptanceCriteria"],
+      "properties": {
+        "id": {"$ref": "#/$defs/ruleId"}, "title": {"$ref": "#/$defs/text"},
+        "acceptanceCriteria": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/criterion"}}
+      }
+    },
+
+    "crudDocument": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "kind", "project", "resource", "operations", "query", "deletion", "stories"],
+      "properties": {
+        "schemaVersion": {"$ref": "#/$defs/schemaVersion"},
+        "kind": {"const": "crud"},
+        "project": {"$ref": "#/$defs/project"},
+        "resource": {"$ref": "#/$defs/resource"},
+        "operations": {"$ref": "#/$defs/operations"},
+        "query": {"$ref": "#/$defs/query"},
+        "deletion": {
+          "type": "object", "additionalProperties": false,
+          "required": ["mode", "exposeDeleted", "reserveUniqueValues"],
+          "properties": {
+            "mode": {"const": "soft"},
+            "exposeDeleted": {"const": false},
+            "reserveUniqueValues": {"const": true}
+          }
+        },
+        "stories": {"$ref": "#/$defs/stories"}
+      }
+    },
+
+    "featureDocument": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "kind", "project", "feature", "stories"],
+      "properties": {
+        "schemaVersion": {"$ref": "#/$defs/schemaVersion"},
+        "kind": {"const": "feature"},
+        "project": {"$ref": "#/$defs/project"},
+        "feature": {"$ref": "#/$defs/feature"},
+        "stories": {"$ref": "#/$defs/stories"}
+      }
+    },
+
+    "endpointDocument": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "kind", "project", "endpoint", "stories"],
+      "properties": {
+        "schemaVersion": {"$ref": "#/$defs/schemaVersion"},
+        "kind": {"const": "endpoint"},
+        "project": {"$ref": "#/$defs/project"},
+        "endpoint": {"$ref": "#/$defs/endpoint"},
+        "stories": {"$ref": "#/$defs/stories"}
+      }
+    }
+  }
+}
