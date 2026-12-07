@@ -41,3 +41,14 @@ export { runInit } from "./init/run.js";
 export { ENDPOINT_SCHEMA_DRAFT, schemaDocument, validateStructure } from "./contract/schema.js";
 export type { Violation } from "./contract/violation.js";
 export { formatViolation } from "./contract/violation.js";
+export type { InsertResult, MarkerRegion } from "./module/markers.js";
+export {
+  GENERATED_HEADER,
+  MARKER_REGIONS,
+  insertBetweenMarkers,
+  isGenerated,
+  markerEnd,
+  markerStart,
+} from "./module/markers.js";
+export type { PatchRefusal, PatchResult } from "./module/patch.js";
+export { patchModule } from "./module/patch.js";

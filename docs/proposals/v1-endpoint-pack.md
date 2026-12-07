@@ -71,7 +71,7 @@ src/<module>/<resource>.errors.ts
 test/<operation>.e2e-spec.ts
 ```
 
-**PROPOSED, and the riskiest part of v1:** module patching is marker-based, not AST-based. Generated modules carry `// dev-mcp:providers:start` and `// dev-mcp:providers:end`; the generator inserts only there and aborts with the exact expected markers when they are absent. An AST rewrite would silently reformat a file the human owns.
+**DECIDED, and the riskiest part of v1:** module patching is marker-based, not AST-based. Generated modules carry `// dev-mcp:providers:start` and `// dev-mcp:providers:end`; the generator inserts only there and aborts with the exact expected markers when they are absent. An AST rewrite would silently reformat a file the human owns. Implemented in issue 9 and recorded in `docs/adr/0003-marker-based-module-patching.md`, together with the generated header that marks a file as one this tool wrote.
 
 OpenAPI is served at runtime from the decorators. No static document is written, so it cannot drift from the code.
 
