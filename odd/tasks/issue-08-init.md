@@ -354,3 +354,21 @@ repeated: a comparison that truncates what it compares (`head -3` before `cmp`)
 reports equality for anything that differs only past the cut. The fresh
 comparison runs `cmp` over whole streams.
 
+L21. Native review, attempt one. The candidate is the committed range
+`4b97bf7..3713000`, 58 paths and 2904 changed lines, tier `high` because of the
+agent escalation on item 3. Assess put `reviewDue: true` on `high_risk`, inspect
+and start produced lineage `review-cdf5a45ab2b15e6f`, and the group capture
+forecast four reviewer runs (risk, resilience, readability, reliability). It
+returned **no verdict**: the reviewer model `nan/qwen3.8-flash` spent its whole
+32768-token output budget on reasoning and emitted no text (`stopReason: length`,
+`output: 32768`, `reasoning: 32768`, 129999 thinking characters) on the
+readability lens. That is a generation failure on the host relay, not a finding
+about the candidate: no lens reported, nothing was blocked, and no result was
+substituted.
+
+The authority survived the failure. Bound STATUS on the same lineage answers
+`action: collect` with all four reviewer slots still open and the same candidate
+trees (`initial_review_tree` equals `current_candidate_tree`), so the review can
+be retried against this exact candidate without re-freezing anything, or left
+unfinished. What it cannot do is count as a review: the candidate has no native
+verdict, and this record does not claim one. Nothing here is an approval.
