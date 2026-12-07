@@ -331,3 +331,26 @@ listed `test/e2e/`, which does not exist on disk (the development section
 already says the e2e project stays empty, so the layout line was redundant and
 wrong).
 
+L19. Independent verification ran as task `mxdhbhys-4-l0s2` (`gentle-ai-verify`,
+read-only, nothing committed). Verdict: S1-S18 covered, four of them with a
+caveat that belongs to the evidence rather than to the code. It reproduced the
+generated project end to end (install, type check, 13 tests, build), proved the
+golden test fails on a corrupted fixture and cannot regenerate, proved both
+refusals leave the destination byte identical, proved `npm pack` ships
+`templates/init/**`, and confirmed the pinned matrix matches `package.json` and
+the lockfile row by row. It could not verify two things and said so: the literal
+`npx @borjalofe/dev-mcp` prefix while the package is unpublished, and S18 under
+an enforced network sandbox (static scan only). It also could not confirm the
+`generated-project` CI job from the repository alone, so that was checked on the
+runner instead: run `47870528790`, job `146808439173`, `success`, 33 s, log lines
+`created 21 files in /home/runner/work/_temp/product-api`, `added 428 packages in
+12s`, `Test Suites: 3 passed, 3 total`, `Tests: 13 passed, 13 total`. The two
+required checks on the same head: `docs-guard` 18 s, `verify` 20 s, both `pass`.
+
+L20. Its findings 1 to 3 were real statements about the repository that were
+false, and are fixed in `f337bda`; finding 4 (the README listing `test/e2e/`) was
+pre-existing and is fixed with it. Cause of finding 1, recorded so it is not
+repeated: a comparison that truncates what it compares (`head -3` before `cmp`)
+reports equality for anything that differs only past the cut. The fresh
+comparison runs `cmp` over whole streams.
+
