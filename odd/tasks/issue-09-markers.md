@@ -90,3 +90,22 @@ L9. Independent verification (`gentle-ai-verify`), and what it found. Verdict on
 The write-failure and idempotency-boundary probes the verifier suggested are now tests: a patch against a read-only directory throws, the module keeps its sha256 and no temporary file is left; and a block differing from an existing entry in one line inserts while an identical one does not. Suite: 8 suites, 89 tests.
 
 L10. Continuous integration. Run `47910815886` on `78dd823`, pull request 22: `verify` pass (24s), `docs-guard` pass (21s), `generated-project` pass (39s), overall `success`. The two required checks and the advisory one all ran on the same head, which is the head that carries both the work unit and the corrections from the independent review.
+
+L11. Native review under receipt-driven development. `assess` on the committed range `f4ca11c543ebe418eead296ce74f5efb0179f13c..HEAD` reported `risk: high` with `reviewDue: true` (`high_risk`, the agent escalation on item 3 applied). `inspect` offered `fresh_target_ready`; `start` created lineage `review-e78ef834ce0b3192` with tier `medium`, 40 changed paths, 706 original changed lines, correction budget 200, lenses `review-risk`, `review-resilience`, `review-reliability`.
+
+The first collection was the three-slot group and it did not produce a verdict: reviewer `nan/mimo-v2.6-flash` spent its whole 19910-token output budget on reasoning for `review-resilience` (`stopReason: length`, 80169 thinking characters), `prepared_reviewers: 0`, `submitted_reviewers: 0`. Nothing was burned; a bound STATUS reoffered the same three slots. Collected slot by slot instead: `review-risk` (`nan/glm5.3-flash`), `review-resilience` (`nan/mimo-v2.6-flash`, successful on the second attempt) and `review-reliability` (`nan/glm5.3-flash`) all returned `admission_decision: completed`.
+
+`review-reliability` was the last admitted event and it closed the review as `approved`. The acknowledgement burned the authority (`gentle-ai.review-acknowledged/v1`, revision `sha256:a17bb20722f883131496c5a4d2475dbceb549b752a5c03c930d56d7b0464556d`). Ten advisory findings were reported, none blocking, none opening a correction:
+
+- R1-001 (risk, suggestion) `src/module/patch.ts:72-81` predictable temp name, no exclusive create.
+- R1-002 (risk, suggestion) `src/module/patch.ts:67-81` no locking between read and rename.
+- R3-concurrent-temp-collision (reliability, warning) `src/module/patch.ts:72-81` one temp path per path plus process id.
+- R3-crlf-mixed-line-endings (reliability, suggestion) `src/module/markers.ts:77-83` CRLF module gains LF-only inserted lines.
+- R3-empty-lines-reports-change (reliability, warning) `src/module/markers.ts:73` empty block rewrites the file and reports `changed: true`.
+- R3-end-marker-in-input-runaway (reliability, suggestion) `src/module/markers.ts:70-85` caller text equal to an end marker breaks convergence.
+- R3-file-mode-not-preserved (reliability, warning) `src/module/patch.ts:72-76` the rename does not carry the target's mode.
+- R3-reversed-marker-refusal-message (reliability, suggestion) `src/module/markers.ts:59-67` reversed markers name the end marker as missing.
+- R4-StaleTmpResidue (resilience, suggestion) `src/module/patch.ts:73-76` a crash leaves an unreclaimed `.tmp` sibling.
+- R4-TempPathRace (resilience, warning) `src/module/patch.ts:72-81` same cause as R3-concurrent-temp-collision, stated from the resilience lens.
+
+None of them is reachable from the command line in this work unit: no command calls `patchModule` yet, and the emitters arrive in later work units. The three warnings share one root, the shared temp path, and belong to the unit that first calls the patcher from a command.
