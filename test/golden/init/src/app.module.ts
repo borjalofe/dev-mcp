@@ -4,10 +4,16 @@ import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 
 import { DomainErrorFilter } from "./common/errors/domain-error.filter.js";
 import { HealthModule } from "./health/health.module.js";
+// dev-mcp:module-imports:start
+// dev-mcp:module-imports:end
 import { VersionGuard } from "./version/version.guard.js";
 
 @Module({
-  imports: [HealthModule],
+  imports: [
+    HealthModule,
+    // dev-mcp:module-registrations:start
+    // dev-mcp:module-registrations:end
+  ],
   providers: [
     // dev-mcp:providers:start
     {

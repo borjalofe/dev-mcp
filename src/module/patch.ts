@@ -1,12 +1,15 @@
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 
 import {
-  insertBetweenMarkers,
+  insertBetweenAllMarkers,
   isGenerated,
   markerEnd,
   markerStart,
   type MarkerRegion,
+  type RegionEdit,
 } from "./markers.js";
+
+export type { RegionEdit };
 
 export type PatchRefusal = "module-not-found" | "not-generated" | "markers-missing";
 
@@ -27,7 +30,22 @@ export async function patchModule(options: {
   region: MarkerRegion;
   lines: string[];
 }): Promise<PatchResult> {
-  const { path, region, lines } = options;
+  return patchModuleRegions({ path: options.path, edits: [{ region: options.region, lines: options.lines }] });
+}
+
+/**
+ * Adds entries to several regions of one generated file in a single write.
+ *
+ * Registering a generated module takes two regions of `AppModule`, the import
+ * line and the entry in `imports`: writing one without the other produces a file
+ * that compiles and never serves the route. So every region is checked and
+ * applied in memory first, and the file is written once, or not at all.
+ */
+export async function patchModuleRegions(options: {
+  path: string;
+  edits: readonly RegionEdit[];
+}): Promise<PatchResult> {
+  const { path, edits } = options;
 
   let original: string;
   try {
@@ -51,20 +69,20 @@ export async function patchModule(options: {
     };
   }
 
-  const insertion = insertBetweenMarkers(original, region, lines);
-  if (!insertion.ok) {
+  const applied = insertBetweenAllMarkers(original, edits);
+  if (!applied.ok) {
     return {
       ok: false,
       refusal: "markers-missing",
-      message: `refusing to edit ${path}: expected ${markerStart(region)} and ${markerEnd(region)} around the ${region} list, found ${insertion.missing.join(" and ")} missing`,
+      message: `refusing to edit ${path}: expected ${markerStart(applied.region)} and ${markerEnd(applied.region)} around the ${applied.region} list, found ${applied.missing.join(" and ")} missing`,
     };
   }
 
-  if (!insertion.inserted) {
+  if (!applied.changed) {
     return { ok: true, path, changed: false };
   }
 
-  await replaceContents(path, insertion.text);
+  await replaceContents(path, applied.text);
   return { ok: true, path, changed: true };
 }
 
