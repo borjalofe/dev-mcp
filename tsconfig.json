@@ -18,5 +18,9 @@
     "sourceMap": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts"],
+  // test/golden holds generated fixture trees, not this package's code: they import
+  // packages this package does not depend on. The generated-project CI job installs
+  // them and type checks them there, against their own pinned versions.
+  "exclude": ["node_modules", "dist", "test/golden"]
 }

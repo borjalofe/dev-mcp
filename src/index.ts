@@ -7,7 +7,8 @@
  * The semantic gate is deliberately not exported. It assumes a document that already
  * passed the structural gate, so calling it with anything else is a programming
  * error the type system states; the loader is the only supported way in. Emission,
- * file writes and the MCP server arrive in later work units.
+ * the `init` generator that writes the project template set, and the MCP server
+ * arrive in later work units.
  */
 
 export type {
@@ -33,6 +34,10 @@ export type {
 } from "./contract/document.js";
 export type { LoadResult } from "./contract/load.js";
 export { loadEndpointDocument } from "./contract/load.js";
+export type { InitArgs, InitArgsResult } from "./init/args.js";
+export { DEFAULT_VERSION_HEADER, parseInitArgs } from "./init/args.js";
+export type { InitAnswers, InitRefusal, InitResult } from "./init/run.js";
+export { runInit } from "./init/run.js";
 export { ENDPOINT_SCHEMA_DRAFT, schemaDocument, validateStructure } from "./contract/schema.js";
 export type { Violation } from "./contract/violation.js";
 export { formatViolation } from "./contract/violation.js";
