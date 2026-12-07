@@ -1,0 +1,186 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import type { EndpointDocument } from "../../src/contract/document.js";
+import { loadEndpointDocument } from "../../src/contract/load.js";
+import { buildView } from "../../src/endpoint/view.js";
+
+const examples = resolve(dirname(fileURLToPath(import.meta.url)), "../../docs/proposals/examples/v1");
+
+/**
+ * A mutable copy of the example. The view reads a document, it never mutates one,
+ * so a test that wants a different document says so by editing the copy's paths.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function draft(name = "get-product.endpoint.json"): Record<string, any> {
+  return JSON.parse(readFileSync(resolve(examples, name), "utf8")) as Record<string, any>;
+}
+
+function load(name?: string): EndpointDocument {
+  const result = loadEndpointDocument(readFileSync(resolve(examples, name ?? "get-product.endpoint.json"), "utf8"));
+  if (!result.ok) {
+    throw new Error(`the shipped example is not a valid document: ${JSON.stringify(result.violations)}`);
+  }
+  return result.document;
+}
+
+function viewOf(raw: Record<string, unknown>) {
+  return buildView(raw as unknown as EndpointDocument);
+}
+
+describe("endpoint view", () => {
+  it("names every file and symbol from the document", () => {
+    const built = viewOf(draft());
+    if (!built.ok) {
+      throw new Error(`the example was refused: ${built.refusal}: ${built.message}`);
+    }
+
+    expect(built.view).toMatchObject({
+      adapterClass: "InMemoryProductRepository",
+      adapterFile: "in-memory-product.repository",
+      controllerFile: "get-product.controller",
+      dtoFile: "get-product.dto",
+      entityFile: "product.entity",
+      errorsFile: "product.errors",
+      identifierClass: "Uid",
+      moduleClass: "ProductsModule",
+      moduleName: "products",
+      portClass: "ProductRepository",
+      portFile: "product.repository",
+      portToken: "PRODUCT_REPOSITORY",
+      resourceClass: "Product",
+      useCaseClass: "GetProductUseCase",
+      useCaseFile: "get-product.use-case",
+    });
+  });
+
+  it("derives one error class per declared code, with its status and message", () => {
+    const built = viewOf(draft());
+    if (!built.ok) {
+      throw new Error(built.message);
+    }
+
+    expect(built.view.errorClasses).toEqual([
+      { className: "ProductNotFoundError", code: "PRODUCT_NOT_FOUND", message: "product not found", status: 404 },
+      { className: "ValidationFailedError", code: "VALIDATION_FAILED", message: "validation failed", status: 400 },
+    ]);
+    expect(built.view.notFoundClass).toBe("ProductNotFoundError");
+    expect(built.view.validationThrow).toBe("ValidationFailedError");
+  });
+
+  it("parses the request carriers with the types the use case declares", () => {
+    const built = viewOf(draft());
+    if (!built.ok) {
+      throw new Error(built.message);
+    }
+
+    expect(built.view.zodFields).toEqual([{ name: "uid", schema: "z.uuid()" }]);
+    expect(built.view.mappedFields).toEqual([{ name: "uid", target: "uid" }]);
+    expect(built.view.inputFields).toEqual([{ name: "uid", optionalMark: "", tsType: "string" }]);
+  });
+
+  it("documents every declared response by status and description", () => {
+    const built = viewOf(draft());
+    if (!built.ok) {
+      throw new Error(built.message);
+    }
+
+    expect(built.view.responseDecorators).toEqual([
+      '@ApiResponse({ status: 200, description: "the product" })',
+      '@ApiResponse({ status: 400, description: "VALIDATION_FAILED" })',
+      '@ApiResponse({ status: 404, description: "PRODUCT_NOT_FOUND" })',
+    ]);
+  });
+
+  it("seeds a value the document's types can hold", () => {
+    const built = viewOf(draft());
+    if (!built.ok) {
+      throw new Error(built.message);
+    }
+
+    expect(built.view.seedFields).toEqual([
+      { name: "uid", value: '"6f1b6b1e-9a1e-4b1e-8a1b-000000000001"' },
+      { name: "sku", value: '"seed-sku"' },
+      { name: "name", value: '"seed-name"' },
+      { name: "active", value: "true" },
+      { name: "createdAt", value: '"2026-01-01T00:00:00.000Z"' },
+    ]);
+  });
+
+  it("refuses a pattern it has no emitter for, naming the pattern", () => {
+    const built = viewOf(draft("set-product-active.endpoint.json"));
+
+    expect(built).toEqual({
+      ok: false,
+      refusal: "unsupported-pattern",
+      message: expect.stringContaining("field-update"),
+    });
+  });
+
+  it("refuses a route that carries a body", () => {
+    const raw = draft();
+    raw.endpoint.request = [{ source: "body", name: "uid", target: "uid" }];
+
+    expect(viewOf(raw)).toMatchObject({ ok: false, refusal: "unsupported-binding" });
+  });
+
+  it("refuses a path whose parameter is not the identifier", () => {
+    const raw = draft();
+    raw.endpoint.request = [{ source: "path", name: "sku", target: "uid" }];
+
+    expect(viewOf(raw)).toMatchObject({ ok: false, refusal: "path-identifier-mismatch" });
+  });
+
+  it("refuses an input nothing fills", () => {
+    const raw = draft();
+    raw.endpoint.useCase.input = [
+      { name: "uid", type: "uuid", required: true },
+      { name: "locale", type: "string", required: true },
+    ];
+
+    expect(viewOf(raw)).toMatchObject({ ok: false, refusal: "unbound-input" });
+  });
+
+  it("refuses a document that names no 404, because a miss needs a code", () => {
+    const raw = draft();
+    raw.endpoint.useCase.errors = [{ code: "VALIDATION_FAILED", status: 400 }];
+
+    expect(viewOf(raw)).toMatchObject({ ok: false, refusal: "missing-not-found-error" });
+  });
+
+  it("refuses two 404 codes, because the miss would be ambiguous", () => {
+    const raw = draft();
+    raw.endpoint.useCase.errors = [
+      { code: "PRODUCT_NOT_FOUND", status: 404 },
+      { code: "PRODUCT_RETIRED", status: 404 },
+    ];
+
+    expect(viewOf(raw)).toMatchObject({
+      ok: false,
+      refusal: "ambiguous-not-found-error",
+      message: expect.stringContaining("PRODUCT_RETIRED"),
+    });
+  });
+
+  it("refuses an output that is not one resource", () => {
+    const raw = draft();
+    raw.endpoint.useCase.output = { kind: "fields", fields: [{ name: "name", type: "string" }] };
+
+    expect(viewOf(raw)).toMatchObject({ ok: false, refusal: "unsupported-output" });
+  });
+
+  it("refuses a numeric identifier, which a path arrives as a string", () => {
+    const raw = draft();
+    raw.endpoint.resource.identifier = "id";
+    raw.endpoint.resource.fields[0] = { name: "id", type: "number", required: true };
+    raw.endpoint.request = [{ source: "path", name: "id", target: "id" }];
+    raw.endpoint.useCase.input = [{ name: "id", type: "number", required: true }];
+
+    expect(viewOf(raw)).toMatchObject({ ok: false, refusal: "unsupported-identifier" });
+  });
+
+  it("accepts the shipped example through the loader, gates included", () => {
+    expect(load().endpoint.operationId).toBe("getProduct");
+  });
+});
