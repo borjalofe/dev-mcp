@@ -88,3 +88,5 @@ L9. Independent verification (`gentle-ai-verify`), and what it found. Verdict on
 7. **Note, documented in the ADR and README.** A target that exists but cannot be read throws the filesystem error unchanged instead of returning a refusal: no write and no temporary file, but also no fourth refusal the tool does not own. Both documents say so.
 
 The write-failure and idempotency-boundary probes the verifier suggested are now tests: a patch against a read-only directory throws, the module keeps its sha256 and no temporary file is left; and a block differing from an existing entry in one line inserts while an identical one does not. Suite: 8 suites, 89 tests.
+
+L10. Continuous integration. Run `47910815886` on `78dd823`, pull request 22: `verify` pass (24s), `docs-guard` pass (21s), `generated-project` pass (39s), overall `success`. The two required checks and the advisory one all ran on the same head, which is the head that carries both the work unit and the corrections from the independent review.
