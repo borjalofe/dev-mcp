@@ -1,0 +1,433 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dev-mcp:v1:endpoint-pack:0.1.0",
+  "title": "dev-mcp v1 endpoint pack document",
+  "description": "One self-contained REST endpoint: project settings, the endpoint, its resource, its use case and its acceptance stories. Inline resource and use case are the deliberate departure from contract format 1.1.0.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "kind", "project", "endpoint", "stories"],
+  "properties": {
+    "schemaVersion": {
+      "const": "0.1.0"
+    },
+    "kind": {
+      "const": "endpoint"
+    },
+    "project": {
+      "$ref": "#/$defs/project"
+    },
+    "endpoint": {
+      "$ref": "#/$defs/endpoint"
+    },
+    "stories": {
+      "$ref": "#/$defs/stories"
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][A-Za-z0-9]*$",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "moduleName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "packageName": {
+      "type": "string",
+      "pattern": "^(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$",
+      "minLength": 1,
+      "maxLength": 214
+    },
+    "valueType": {
+      "enum": ["boolean", "date", "email", "number", "string", "uuid"]
+    },
+    "identifier": {
+      "$ref": "#/$defs/name"
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type"],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "type": {
+          "$ref": "#/$defs/valueType"
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        },
+        "nullable": {
+          "type": "boolean",
+          "default": false
+        },
+        "unique": {
+          "type": "boolean",
+          "default": false
+        },
+        "readonly": {
+          "type": "boolean",
+          "default": false
+        },
+        "generated": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "pluralName", "identifier", "fields"],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "pluralName": {
+          "$ref": "#/$defs/name"
+        },
+        "identifier": {
+          "$ref": "#/$defs/identifier"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        }
+      }
+    },
+    "useCaseInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type"],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "type": {
+          "$ref": "#/$defs/valueType"
+        },
+        "required": {
+          "type": "boolean",
+          "default": true
+        },
+        "nullable": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "output": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "fields"],
+          "properties": {
+            "kind": {
+              "const": "fields"
+            },
+            "fields": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "type"],
+                "properties": {
+                  "name": {
+                    "$ref": "#/$defs/name"
+                  },
+                  "type": {
+                    "$ref": "#/$defs/valueType"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "cardinality"],
+          "properties": {
+            "kind": {
+              "const": "resource"
+            },
+            "cardinality": {
+              "enum": ["one", "many"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "const": "none"
+            }
+          }
+        }
+      ]
+    },
+    "errorDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "status"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 400,
+          "maximum": 599
+        }
+      }
+    },
+    "useCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "pattern", "input", "output", "errors"],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "pattern": {
+          "enum": ["individual-query", "collection-query", "resource-create", "field-update"]
+        },
+        "input": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/useCaseInput"
+          }
+        },
+        "output": {
+          "$ref": "#/$defs/output"
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/errorDef"
+          }
+        }
+      }
+    },
+    "requestBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "name", "target"],
+      "properties": {
+        "source": {
+          "enum": ["path", "body", "query"]
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "target": {
+          "$ref": "#/$defs/name"
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "body"],
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "body": {
+          "enum": ["resource", "collection", "none"]
+        },
+        "error": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "endpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operationId", "module", "method", "path", "resource", "useCase", "request", "responses"],
+      "properties": {
+        "operationId": {
+          "$ref": "#/$defs/name"
+        },
+        "module": {
+          "$ref": "#/$defs/moduleName"
+        },
+        "method": {
+          "enum": ["GET", "POST", "PATCH"]
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/",
+          "maxLength": 2000
+        },
+        "resource": {
+          "$ref": "#/$defs/resource"
+        },
+        "useCase": {
+          "$ref": "#/$defs/useCase"
+        },
+        "request": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/requestBinding"
+          }
+        },
+        "responses": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/response"
+          }
+        }
+      }
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "packageName", "api"],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/moduleName"
+        },
+        "packageName": {
+          "$ref": "#/$defs/packageName"
+        },
+        "api": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["versionHeader", "supportedVersions", "representation", "missingVersionStatus"],
+          "properties": {
+            "versionHeader": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9-]*$",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "supportedVersions": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9]+$",
+                "maxLength": 16
+              }
+            },
+            "representation": {
+              "const": "rest"
+            },
+            "missingVersionStatus": {
+              "const": 400
+            }
+          }
+        }
+      }
+    },
+    "criterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "statement", "testLevels", "examples"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9-]*$",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "testLevels": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": ["unit", "integration", "e2e"]
+          }
+        },
+        "examples": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["given", "when", "then"],
+            "properties": {
+              "given": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "when": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "then": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              }
+            }
+          }
+        }
+      }
+    },
+    "story": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "acceptanceCriteria"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9-]*$",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "acceptanceCriteria": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/criterion"
+          }
+        }
+      }
+    },
+    "stories": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/story"
+      }
+    }
+  }
+}
