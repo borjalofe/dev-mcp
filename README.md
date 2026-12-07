@@ -119,7 +119,6 @@ src/docs-guard/          the documentation rule and its command line entry
 templates/init/          the Handlebars template set init renders, shipped in the package
 test/unit/               unit tests
 test/golden/init/        the emitted tree, byte for byte
-test/e2e/                end-to-end tests, empty until the first emitter
 docs/proposals/          the generation contract, the v1 pack, their schemas and the validation evidence
 docs/adr/                the decisions, namespaced by scope
 docs/backlog/            the published backlog and its publication evidence

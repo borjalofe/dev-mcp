@@ -66,7 +66,7 @@ S17. Empty-tree rule, from `docs/proposals/mvp-generation-contract.md:50`,
 quoted: "ignore only `.git` metadata when checking an otherwise empty working
 tree".
 
-S18. No network in checks, from `docs/proposals/v1-endpoint-pack.md:93`,
+S18. No network in checks, from `docs/proposals/v1-endpoint-pack.md:91`,
 quoted: "No network, no database, no Docker in any check." The *generated*
 project's tests must hold this; installing its dependencies is setup, not a
 check.
@@ -284,18 +284,50 @@ and it imports `@nestjs/common`, which this package does not depend on. Now
 fixtures are checked where they can be checked: the advisory CI job installs the
 generated project against its own pinned versions and type checks it there.
 
-L17. Delivery shape: one commit, `7331625`, because the issue's trace asks for
-one Conventional Commit work unit. The slice is well past the ~400-line
-convention (2325 authored changed lines by the commit hook's count): it is not
-splittable without cutting a generator away from its templates, and the golden
-test would fail on every intermediate state. Recorded here so the reviewer sees
-the size declared rather than discovered, and so a future work unit does not
-treat this size as the norm.
+L17. Delivery shape: two commits, `7331625` (the work unit) and `73d5c33` (this
+record). The issue's trace asks for one Conventional Commit work unit and that is
+what `7331625` is; the log entry that documents its own evidence cannot be
+inside the commit it describes. The slice is well past the ~400-line convention
+(2325 authored changed lines by the commit hook's count): it is not splittable
+without cutting a generator away from its templates, and the golden test would
+fail on every intermediate state. Recorded here so the reviewer sees the size
+declared rather than discovered, and so a future work unit does not treat this
+size as the norm.
 
-The differential check the shared-CLI risk asked for: base `4b97bf7` and this
-branch, built separately, were compared on `--version`, `-v`, no arguments,
-`--help`, an unknown command and `init`. The first five agree on exit code and
-stdout byte for byte; the sixth is the new command, and its difference (exit `2`
-with no output instead of `1` with the usage text, when `--name` is missing) is
-the behaviour the issue asks for.
+The differential check the shared-CLI risk asked for, corrected: base `4b97bf7`
+and this branch, built separately, each command's stdout and stderr compared with
+`cmp` over the whole stream:
+
+| Invocation | Exit base → head | stdout | stderr |
+| --- | --- | --- | --- |
+| `--version` | 0 → 0 | identical | identical |
+| `-v` | 0 → 0 | identical | identical |
+| no arguments | 0 → 0 | differs: the usage text | identical |
+| `--help` | 1 → 1 | differs: the usage text | identical |
+| unknown command | 1 → 1 | differs: the usage text | identical |
+| `init` without `--name` | 1 → 2 | base prints the usage, head prints nothing | base empty, head prints the usage error |
+
+The usage text differs on purpose: it now lists `[--version-header <header>]`
+and stops saying `init` is unimplemented. That is S8 plus the project rule that
+adding an option updates the help text that describes it. Nothing else moved: no
+exit code changed except on `init`, which is the command the issue asks for, and
+`--version` and `-v` are byte identical.
+
+L18. My first differential claim was false, and an independent verifier caught
+it. The first script piped each invocation through `head -3` before comparing, so
+the usage bodies — which differ from line four on — were never compared, and it
+reported `SAME` for three invocations that differ. The claim that went into the
+pull request body came from that broken evidence. Corrected by `cmp` over the
+whole stdout and stderr streams (L17's table), which is what the verifier had
+measured. The lesson is not "be careful": it is that a comparison must cover the
+entire artifact, because a truncating pipeline silently converts a difference
+into a match.
+
+Three more findings from the same review, all fixed in this record rather than
+in code, because all three were statements that did not match the repository:
+L17 said one commit where the branch has two; S18 cited
+`v1-endpoint-pack.md:93` where the quoted line is `91`; and the README layout
+listed `test/e2e/`, which does not exist on disk (the development section
+already says the e2e project stays empty, so the layout line was redundant and
+wrong).
 
