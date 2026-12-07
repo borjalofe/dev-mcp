@@ -20,6 +20,7 @@
   },
   "files": [
     "dist",
+    "templates",
     "README.md",
     "LICENSE"
   ],
@@ -48,7 +49,7 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "ajv": "8.20.0",
     "handlebars": "4.7.10",
-    "plop": "4.0.5",
+    "node-plop": "0.32.3",
     "zod": "4.6.7"
   },
   "devDependencies": {

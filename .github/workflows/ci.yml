@@ -59,3 +59,31 @@ jobs:
           printf '%s' "$PR_BODY" > pr-body.md
       - name: Run the documentation rule
         run: node dist/docs-guard/cli.js --files changed-files.txt --body pr-body.md
+
+  # Advisory, not a required status check on purpose. It proves the acceptance of
+  # the init work unit against the real registry: a template that stops compiling
+  # fails here. It stays optional because it needs a network install with no
+  # lockfile to go right, and a registry hiccup must not block every pull request.
+  generated-project:
+    name: generated-project
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node from .nvmrc
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build the generator
+        run: npm run build
+      - name: Generate a project into a temporary directory
+        run: node dist/cli.js init --name product-api --dir "$RUNNER_TEMP/product-api"
+      - name: Install and verify the generated project
+        working-directory: ${{ runner.temp }}/product-api
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run build
