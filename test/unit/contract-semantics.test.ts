@@ -63,5 +63,9 @@ describe("semantic checks the schema cannot express", () => {
 
   rejects("a story id reused as a criterion id", (d) => (d.stories[0].acceptanceCriteria[0].id = "E-ACTIVE"), "/stories/0/acceptanceCriteria/0/id", /story id "E-ACTIVE" is reused as a criterion id/);
 
+  rejects("a criterion id duplicated across stories", (d) => {
+    d.stories.push({ ...d.stories[0], id: "E-SECOND", acceptanceCriteria: [{ ...d.stories[0].acceptanceCriteria[0] }] });
+  }, "/stories/1/acceptanceCriteria/0/id", /duplicate acceptance criterion ids: E-ACTIVE-OK/);
+
   rejects("two use case inputs with the same name", (d) => (d.endpoint.useCase.input[1].name = "uid"), "/endpoint/useCase/input/1/name", /duplicate use case input name "uid"/);
 });

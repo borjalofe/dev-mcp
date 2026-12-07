@@ -24,6 +24,12 @@ describe("loading a document", () => {
     expect(violations[0]?.message).toMatch(/must be object/);
   });
 
+  it("returns violations, never throws, on values no JSON document can hold", () => {
+    for (const garbage of [undefined, null, 42, "", "[]", "{}", Symbol("s"), 1n, () => {}]) {
+      expect(() => loadEndpointDocument(garbage as unknown as string)).not.toThrow();
+    }
+  });
+
   it("stops at the structural gate instead of piling semantic noise on top", () => {
     const violations = violationsOf(
       JSON.stringify({

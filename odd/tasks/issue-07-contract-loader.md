@@ -40,6 +40,11 @@ unit.
 - R5. `loadEndpointDocument` takes text, not a path: reading a file, choosing an
   exit code and printing are the caller's business, which keeps S2 true and makes
   the loader testable in-process.
+- R7. The semantic gate is not part of the public surface. It assumes a document
+  that already passed the structural gate, so a direct call with anything else is a
+  programming error rather than an input to validate. The loader stays the only
+  supported entry, which is also why a document that never parsed can never reach
+  it.
 - R6. No CLI command is added. Section 3 of the proposal fixes the command set to
   `init` and `add endpoint`; a `validate` subcommand would be an unrequested
   surface. The loader is exercised by tests and consumed by issue 8 onward.
@@ -102,3 +107,27 @@ in 1 commit against `origin/main`, lock files excluded. The shape is not uniform
 Delivery shape: one pull request, as the issue states. A reader who wants the
 behaviour can read `src/contract/semantics.ts` and the two test files; the schema
 copy is verified by identity, not by reading.
+
+L7. Independent verification, and what it changed. The verifier returned S1-S5
+covered and reported three findings; every one is fixed or recorded here:
+
+- The validation report undercounted itself: it said 23 mutations while its own
+  tables list 28, and it described the semantic rows as reproduced one for one from
+  the script when five of them are cases the script checks without mutating. Both
+  numbers corrected, and the loader table gained the row for the test that feeds
+  values no JSON document can hold.
+- `validateSemantics` was exported from the public entry and threw when called with
+  an empty object. Hardening it would mean defending against a type violation; the
+  export was the mistake, so it is gone (R7) and only the loader remains reachable.
+- The report said `formatViolation` renders `$(...)` when it renders `$: message`.
+  Corrected.
+
+Two regression tests were added with the fixes: the loader never throws on a symbol,
+a bigint, a function or `undefined`, and a criterion id duplicated across two
+different stories is rejected. The suite is now 64 tests.
+
+The verifier also probed agreements this unit deliberately does not enforce, and
+both are now written into the report's bounds: a repeated path parameter is accepted
+because the binding check compares sets exactly as the script does, and
+`resource.pluralName` is not required to derive from `resource.name` because the
+published format states no derivation rule.

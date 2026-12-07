@@ -3,10 +3,10 @@
 Evidence for issue 7. Every row is a test in this repository; the last column is the
 violation the test proves the loader can report. Run them with `npm test`.
 
-The mutation list is the one the reference validation script used while the format
-was being designed; each mutation is reproduced one for one, and each test asserts
-both the pointer and the message, so a rejection for the wrong reason fails the
-test.
+The mutation list starts from the one the reference validation script used while the
+format was being designed: all 23 of its mutations are reproduced one for one, plus 6
+more cases the script checks without mutating for them. Each test asserts both the
+pointer and the message, so a rejection for the wrong reason fails the test.
 
 ## Structural gate - `test/unit/contract-structure.test.ts`
 
@@ -51,6 +51,7 @@ green test proves the document check and not the schema a second time.
 | rejects an identifier whose type cannot carry identity | `fields[0].type = "date"` | `/endpoint/resource/identifier` | `identifier type "date" cannot be an identity` |
 | rejects a path binding with no path parameter | `request[0].name = "id"` | `/endpoint/request/0/name` | `path binding "id" has no path parameter` |
 | rejects a story id reused as a criterion id | `acceptanceCriteria[0].id = "E-ACTIVE"` | `/stories/0/acceptanceCriteria/0/id` | `story id "E-ACTIVE" is reused as a criterion id` |
+| rejects a criterion id duplicated across stories | a second story carries a copy of an existing criterion | `/stories/1/acceptanceCriteria/0/id` | `duplicate acceptance criterion ids: E-ACTIVE-OK` |
 | rejects two use case inputs with the same name | `useCase.input[1].name = "uid"` | `/endpoint/useCase/input/1/name` | `duplicate use case input name "uid"` |
 
 The first test in the file is the acceptance half of the issue: the shipped example
@@ -63,11 +64,22 @@ passes the whole loader, structure and semantics.
 | reports malformed JSON once, at the document root | a parse failure is one violation at the root, not an exception |
 | reports a root that is not an object | an array is rejected by the structural gate |
 | stops at the structural gate instead of piling semantic noise on top | semantic checks do not run on a document that has no shape |
-| keeps the pointer and the message together, marks the document root as `$` | `formatViolation` renders `$(...)` so a caller can locate a violation without parsing prose |
+| returns violations, never throws, on values no JSON document can hold | a symbol, a bigint, a function or `undefined` is a rejected document, not a crash |
+| keeps the pointer and the message together | `formatViolation` renders `<pointer>: <message>` and the root as `$: <message>`, so a caller can locate a violation without parsing prose |
 
 ## Bounds of this evidence
 
-This proves that the loader rejects the 23 mutations and accepts the example. It
-does not prove that the format is sufficient for the emitters: that is what issues 8
-onwards are for. It also does not replace a review of the format itself, which was
+This proves that the loader rejects the 29 mutations above and accepts the example.
+It does not prove that the format is sufficient for the emitters: that is what issues
+8 onwards are for. It also does not replace a review of the format itself, which was
 approved with the proposal.
+
+Two gaps are known and deliberate, because the reference script has the same
+behaviour and closing them is not this work unit's decision:
+
+- A path that repeats a parameter, such as `/products/:uid/:uid/active`, is
+  accepted. The binding check compares sets, as the script does. It becomes a real
+  question when routing exists, in issue 8 onwards.
+- `resource.pluralName` is not required to derive from `resource.name`. The format
+  states no derivation rule, so inventing one here would reject documents the
+  published format allows.
