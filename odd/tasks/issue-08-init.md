@@ -277,3 +277,25 @@ the repository created the 21 files. The golden test cannot prove this: it reads
 the templates from the source tree, so only the packed install shows that `files`
 and the `import.meta.url` resolution agree.
 
+L16. The repository type check broke the moment the fixtures landed: `tsconfig`
+included `test/**/*.ts`, so the golden tree was compiled as this package's code,
+and it imports `@nestjs/common`, which this package does not depend on. Now
+`test/golden` is excluded with the reason written next to the exclusion. The
+fixtures are checked where they can be checked: the advisory CI job installs the
+generated project against its own pinned versions and type checks it there.
+
+L17. Delivery shape: one commit, `7331625`, because the issue's trace asks for
+one Conventional Commit work unit. The slice is well past the ~400-line
+convention (2325 authored changed lines by the commit hook's count): it is not
+splittable without cutting a generator away from its templates, and the golden
+test would fail on every intermediate state. Recorded here so the reviewer sees
+the size declared rather than discovered, and so a future work unit does not
+treat this size as the norm.
+
+The differential check the shared-CLI risk asked for: base `4b97bf7` and this
+branch, built separately, were compared on `--version`, `-v`, no arguments,
+`--help`, an unknown command and `init`. The first five agree on exit code and
+stdout byte for byte; the sixth is the new command, and its difference (exit `2`
+with no output instead of `1` with the usage text, when `--name` is missing) is
+the behaviour the issue asks for.
+
