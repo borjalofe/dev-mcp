@@ -35,9 +35,12 @@ cannot be found. `patchModule` reads the file, refuses before writing anything i
 the file lacks the generated header or the markers, and writes through a sibling
 temporary file and a rename, so the target is either the old file or the new one.
 
-Every generated file starts with `GENERATED_HEADER`. A file without that line was
-not written by this tool and is never edited, which is what turns "refuse to
-overwrite a file this tool did not generate" into one string comparison.
+Every generated TypeScript file starts with `GENERATED_HEADER`. A generated
+TypeScript file without that line was not written by this tool and is never
+edited, which is what turns "refuse to overwrite a file this tool did not
+generate" into one string comparison. The emitted `package.json`, `tsconfig.json`,
+`tsconfig.build.json`, `jest.config.js` and `README.md` carry no header, because no
+command patches them.
 
 Insertion is idempotent by block: the incoming lines are matched as one contiguous
 sequence inside the region, so running the same endpoint twice writes nothing the
@@ -71,3 +74,5 @@ second time. Matching line by line would not work, because a provider entry reus
 - A module someone wrote by hand, with no markers, is never patched. The refusal
   names the markers that would have to be present, and no partial write is left
   behind because the check runs before the write.
+- A target that exists but cannot be read is not a refusal this tool owns: the
+  filesystem error surfaces unchanged and nothing is written.

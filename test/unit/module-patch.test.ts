@@ -1,7 +1,9 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { EMITTED_PATHS } from "../../src/init/plan.js";
 import { runInit } from "../../src/init/run.js";
 import { GENERATED_HEADER, markerEnd, markerStart } from "../../src/module/markers.js";
 import { patchModule } from "../../src/module/patch.js";
@@ -84,6 +86,28 @@ describe("patchModule refusals", () => {
     expect(await readdir(workspace)).toEqual(["app.module.ts"]);
   });
 
+  it("leaves the module untouched when the write itself fails", async () => {
+    const path = await writeModule(moduleBody);
+    const before = createHash("sha256").update(await readFile(path)).digest("hex");
+    const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
+
+    await chmod(workspace, 0o555);
+    try {
+      const attempt = patchModule({ path, region: "providers", lines: insertedProvider });
+      if (isRoot) {
+        await expect(attempt).resolves.toMatchObject({ ok: true });
+        return;
+      }
+      await expect(attempt).rejects.toThrow();
+    } finally {
+      await chmod(workspace, 0o755);
+    }
+
+    const after = createHash("sha256").update(await readFile(path)).digest("hex");
+    expect(after).toBe(before);
+    expect(await readdir(workspace)).toEqual(["app.module.ts"]);
+  });
+
   it("refuses a module file that does not exist", async () => {
     const path = join(workspace, "missing.module.ts");
 
@@ -141,6 +165,31 @@ describe("patchModule insertion", () => {
     expect(patched).toContain(`    ${markerStart("providers")}\n    {`);
   });
 
+  it("inserts a block that differs from an existing entry in one line, and skips an identical one", async () => {
+    const withEntry = moduleBody.replace(
+      `    ${markerStart("providers")}`,
+      [
+        `    ${markerStart("providers")}`,
+        "    {",
+        "      provide: ProductRepository,",
+        "      useClass: PrismaProductRepository,",
+        "    },",
+      ].join("\n"),
+    );
+    const path = await writeModule(withEntry);
+
+    const identical = await patchModule({ path, region: "providers", lines: insertedProvider });
+    expect(identical).toMatchObject({ ok: true, changed: true });
+
+    const twice = await patchModule({ path, region: "providers", lines: insertedProvider });
+    expect(twice).toMatchObject({ ok: true, changed: false });
+
+    const patched = await readFile(path, "utf8");
+    expect(patched).toContain("useClass: PrismaProductRepository,");
+    expect(patched).toContain("useClass: InMemoryProductRepository,");
+    expect(patched.split("provide: ProductRepository,")).toHaveLength(3);
+  });
+
   it("patches once and stays idempotent on a second identical run", async () => {
     const path = await writeModule(moduleBody);
 
@@ -176,6 +225,26 @@ describe("the emitted module", () => {
         lines: insertedProvider,
       });
       expect(patched).toMatchObject({ ok: true, changed: true });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("ends every emitted TypeScript file with a newline", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "dev-mcp-patch-newline-"));
+    try {
+      const init = await runInit({ name: "product-api", versionHeader: "X-API-Version" }, { dir });
+      expect(init.ok).toBe(true);
+
+      const emitted = EMITTED_PATHS.filter((path) => path.endsWith(".ts"));
+      expect(emitted.length).toBeGreaterThan(0);
+      for (const relative of emitted) {
+        const contents = await readFile(join(dir, relative), "utf8");
+        expect({ file: relative, endsWithNewline: contents.endsWith("\n") }).toEqual({
+          file: relative,
+          endsWithNewline: true,
+        });
+      }
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
