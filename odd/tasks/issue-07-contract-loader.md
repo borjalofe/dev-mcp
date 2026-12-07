@@ -131,3 +131,15 @@ both are now written into the report's bounds: a repeated path parameter is acce
 because the binding check compares sets exactly as the script does, and
 `resource.pluralName` is not required to derive from `resource.name` because the
 published format states no derivation rule.
+
+L8. The native review of this candidate did not run, by decision of the human, who
+chose to proceed without it after the relay failed twice on the previous candidate
+with exhausted reviewer reasoning and no verdict. The assessment is on record and
+says the review is due: high risk, 17 paths, 1432 changed lines, escalated as item 5
+for the new runtime dependency. The review is therefore unavailable, not passed, and
+the same line stays in the closing report. A third attempt would have repeated a
+known-failing configuration, not tested a new hypothesis.
+
+L9. Closing state. The pull request is 20, three commits, both required checks green
+on the head. The human decided to proceed without the native review (L8), so the
+merge is theirs and this work unit ends at "ready to merge", not at "merged".
