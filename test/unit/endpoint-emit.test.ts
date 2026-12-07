@@ -1,0 +1,262 @@
+import { readFileSync } from "node:fs";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { resolve, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import type { EndpointDocument } from "../../src/contract/document.js";
+import { loadEndpointDocument } from "../../src/contract/load.js";
+import { runInit } from "../../src/init/run.js";
+import { runAddEndpoint } from "../../src/endpoint/run.js";
+
+const examples = resolve(dirname(fileURLToPath(import.meta.url)), "../../docs/proposals/examples/v1");
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function draft(name = "get-product.endpoint.json"): Record<string, any> {
+  return JSON.parse(readFileSync(resolve(examples, name), "utf8")) as Record<string, any>;
+}
+
+function example(name?: string): EndpointDocument {
+  const loaded = loadEndpointDocument(readFileSync(resolve(examples, name ?? "get-product.endpoint.json"), "utf8"));
+  if (!loaded.ok) {
+    throw new Error(`the shipped example is not a valid document: ${JSON.stringify(loaded.violations)}`);
+  }
+  return loaded.document;
+}
+
+/** The same resource, read by a second route: the shape that shares a module. */
+function secondEndpoint(): EndpointDocument {
+  const raw = draft();
+  raw.endpoint.operationId = "getProductDetails";
+  raw.endpoint.path = "/products/:uid/details";
+  raw.endpoint.useCase.name = "getProductDetails";
+  return raw as unknown as EndpointDocument;
+}
+
+async function project(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "dev-mcp-emit-"));
+  const created = await runInit({ name: "product-api", versionHeader: "X-API-Version" }, { dir });
+  if (!created.ok) {
+    throw new Error(`init refused: ${created.refusal}: ${created.message}`);
+  }
+  return dir;
+}
+
+async function listFiles(root: string): Promise<string[]> {
+  const entries = await readdir(root, { recursive: true, withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => resolve(entry.parentPath, entry.name).slice(root.length + 1))
+    .sort();
+}
+
+describe("add endpoint", () => {
+  const created: string[] = [];
+
+  afterAll(async () => {
+    for (const dir of created) {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  async function freshProject(): Promise<string> {
+    const dir = await project();
+    created.push(dir);
+    return dir;
+  }
+
+  it("writes the planned files and registers the module once", async () => {
+    const dir = await freshProject();
+
+    const result = await runAddEndpoint(example(), { dir });
+
+    expect(result).toMatchObject({
+      ok: true,
+      patched: ["src/common/errors/error-status.ts", "src/app.module.ts"],
+      unchanged: [],
+    });
+    if (!result.ok) {
+      throw new Error(result.message);
+    }
+    expect(result.written).toEqual([
+      "src/products/adapters/in-memory-product.repository.ts",
+      "src/products/domain/product.entity.ts",
+      "src/products/dto/get-product.dto.ts",
+      "src/products/get-product.controller.ts",
+      "src/products/ports/product.repository.ts",
+      "src/products/product.errors.ts",
+      "src/products/products.module.ts",
+      "src/products/use-cases/get-product.use-case.ts",
+      "test/get-product.e2e-spec.ts",
+    ]);
+
+    const status = await readFile(join(dir, "src/common/errors/error-status.ts"), "utf8");
+    const statusLines = status.split("\n");
+    expect(statusLines.filter((line) => line.includes("PRODUCT_NOT_FOUND: 404,"))).toEqual([
+      "  PRODUCT_NOT_FOUND: 404,",
+    ]);
+    // Already a framework code in every generated project: adding a second copy
+    // of the key would not compile.
+    expect(statusLines.filter((line) => line.includes("VALIDATION_FAILED: 400,"))).toHaveLength(1);
+
+    const projectModule = await readFile(join(dir, "src/app.module.ts"), "utf8");
+    expect(projectModule).toContain('import { ProductsModule } from "./products/products.module.js";');
+    expect(projectModule).toContain("    ProductsModule,");
+
+    const module = await readFile(join(dir, "src/products/products.module.ts"), "utf8");
+    expect(module).toContain('import { PRODUCT_REPOSITORY } from "./ports/product.repository.js";');
+    expect(module).toContain("    GetProductController,");
+    expect(module).toContain("    { provide: PRODUCT_REPOSITORY, useClass: InMemoryProductRepository },");
+    expect(module).toContain("    GetProductUseCase,");
+  });
+
+  it("leaves no template placeholder in any file it writes", async () => {
+    const dir = await freshProject();
+    const result = await runAddEndpoint(example(), { dir });
+    if (!result.ok) {
+      throw new Error(result.message);
+    }
+
+    for (const file of result.written) {
+      const text = await readFile(join(dir, file), "utf8");
+      expect({ file, braces: text.includes("{{") }).toEqual({ file, braces: false });
+    }
+  });
+
+  it("writes code, not escaped HTML: quotes and type syntax survive the template", async () => {
+    const dir = await freshProject();
+    await runAddEndpoint(example(), { dir });
+
+    const dto = await readFile(join(dir, "src/products/dto/get-product.dto.ts"), "utf8");
+    expect(dto).toContain('import { ValidationFailedError } from "../product.errors.js";');
+    expect(dto).toContain("uid: z.uuid(),");
+    expect(dto).not.toContain("&quot;");
+    expect(dto).not.toContain("&#x27;");
+  });
+
+  it("writes the request parsing, the route and the version header into the controller", async () => {
+    const dir = await freshProject();
+    await runAddEndpoint(example(), { dir });
+
+    const controller = await readFile(join(dir, "src/products/get-product.controller.ts"), "utf8");
+    expect(controller).toContain('@Get("/products/:uid")');
+    expect(controller).toContain('@ApiParam({ name: "uid", type: String })');
+    expect(controller).toContain('name: "X-API-Version",');
+    expect(controller).toContain("return this.useCase.execute(parseGetProductRequest(params));");
+  });
+
+  it("is a no-op the second time: nothing written, nothing patched", async () => {
+    const dir = await freshProject();
+    await runAddEndpoint(example(), { dir });
+    const before = await listFiles(dir);
+
+    const second = await runAddEndpoint(example(), { dir });
+
+    expect(second).toMatchObject({ ok: true, written: [], patched: [] });
+    if (!second.ok) {
+      throw new Error(second.message);
+    }
+    // Eight endpoint files plus the two project files the run re-probed. The
+    // status map is not patched again: its codes are registered by now.
+    expect(second.unchanged).toHaveLength(10);
+    expect(await listFiles(dir)).toEqual(before);
+  });
+
+  it("keeps one import and one provider per symbol when a second route shares the module", async () => {
+    const dir = await freshProject();
+    await runAddEndpoint(example(), { dir });
+
+    const second = await runAddEndpoint(secondEndpoint(), { dir });
+    expect(second).toMatchObject({ ok: true, patched: ["src/products/products.module.ts"] });
+
+    const module = await readFile(join(dir, "src/products/products.module.ts"), "utf8");
+    const count = (needle: string): number => module.split("\n").filter((line) => line.includes(needle)).length;
+
+    expect(count('import { PRODUCT_REPOSITORY } from "./ports/product.repository.js";')).toBe(1);
+    expect(count("import { InMemoryProductRepository }")).toBe(1);
+    expect(count("{ provide: PRODUCT_REPOSITORY, useClass: InMemoryProductRepository },")).toBe(1);
+    expect(count("GetProductDetailsController,")).toBe(1);
+    expect(count("GetProductDetailsUseCase,")).toBe(1);
+
+    const projectModule = await readFile(join(dir, "src/app.module.ts"), "utf8");
+    expect(projectModule.split("\n").filter((line) => line.includes("import { ProductsModule }")).length).toBe(1);
+    expect(projectModule.split("\n").filter((line) => line.trim() === "ProductsModule,").length).toBe(1);
+  });
+
+  it("refuses a pattern it has no emitter for and writes nothing", async () => {
+    const dir = await freshProject();
+    const before = await listFiles(dir);
+
+    const result = await runAddEndpoint(example("set-product-active.endpoint.json"), { dir });
+
+    expect(result).toMatchObject({ ok: false, refusal: "unsupported-pattern" });
+    expect(await listFiles(dir)).toEqual(before);
+  });
+
+  it("refuses a directory that is not a generated project", async () => {
+    const empty = await mkdtemp(join(tmpdir(), "dev-mcp-empty-"));
+    created.push(empty);
+
+    expect(await runAddEndpoint(example(), { dir: empty })).toMatchObject({
+      ok: false,
+      refusal: "not-a-project",
+    });
+  });
+
+  it("refuses a project module this generator did not write", async () => {
+    const dir = await freshProject();
+    const path = join(dir, "src/app.module.ts");
+    const text = await readFile(path, "utf8");
+    await writeFile(path, text.replace("// Generated by dev-mcp", "// Edited by hand"), "utf8");
+
+    expect(await runAddEndpoint(example(), { dir })).toMatchObject({
+      ok: false,
+      refusal: "not-generated",
+    });
+  });
+
+  it("refuses to overwrite a generated file another endpoint owns", async () => {
+    const dir = await freshProject();
+    await runAddEndpoint(example(), { dir });
+    const path = join(dir, "src/products/get-product.controller.ts");
+    const text = await readFile(path, "utf8");
+    await writeFile(path, `${text}// edited\n`, "utf8");
+
+    const result = await runAddEndpoint(example(), { dir });
+
+    expect(result).toMatchObject({ ok: false, refusal: "file-conflict" });
+    if (result.ok) {
+      throw new Error("expected a refusal");
+    }
+    expect(result.message).toContain("src/products/get-product.controller.ts");
+    expect(await readFile(path, "utf8")).toBe(`${text}// edited\n`);
+  });
+
+  it("refuses a document whose version the project does not serve", async () => {
+    const dir = await freshProject();
+    const document = example();
+    const other = {
+      ...document,
+      project: { ...document.project, api: { ...document.project.api, supportedVersions: ["2"] } },
+    };
+
+    expect(await runAddEndpoint(other, { dir })).toMatchObject({
+      ok: false,
+      refusal: "unsupported-version",
+    });
+  });
+
+  it("refuses a document whose header the project does not require", async () => {
+    const dir = await freshProject();
+    const document = example();
+    const other = {
+      ...document,
+      project: { ...document.project, api: { ...document.project.api, versionHeader: "API-Version" } },
+    };
+
+    expect(await runAddEndpoint(other, { dir })).toMatchObject({
+      ok: false,
+      refusal: "version-header-mismatch",
+    });
+  });
+});

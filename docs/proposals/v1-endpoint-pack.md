@@ -1,6 +1,6 @@
 # v1 endpoint pack for REST APIs
 
-Status: proposal; the contract loader and its semantic checks are implemented (issue 7), the emitters are not. This document narrows the scope of `mvp-generation-contract.md`; it does not replace it. The 17 sections stay as the v2 reference, and the v1 format is declared compatible with its vocabulary so a v1 document migrates without a rewrite.
+Status: proposal; the contract loader and its semantic checks are implemented (issue 7), the project generator is implemented (issue 8), marker patching is implemented (issue 9), and the `individual-query` emitter is implemented (issue 10). `collection-query`, `resource-create` and `field-update` are not. This document narrows the scope of `mvp-generation-contract.md`; it does not replace it. The 17 sections stay as the v2 reference, and the v1 format is declared compatible with its vocabulary so a v1 document migrates without a rewrite.
 
 Labels: **AGREED** is a human decision. **PROPOSED** is a reviewable technical choice. **PENDING** is unfinished work with a named gap.
 
@@ -73,6 +73,8 @@ test/<operation>.e2e-spec.ts
 
 **DECIDED, and the riskiest part of v1:** module patching is marker-based, not AST-based. Generated modules carry `// dev-mcp:providers:start` and `// dev-mcp:providers:end`; the generator inserts only there and aborts with the exact expected markers when they are absent. An AST rewrite would silently reformat a file the human owns. Implemented in issue 9 and recorded in `docs/adr/0003-marker-based-module-patching.md`, together with the generated header that marks a file as one this tool wrote.
 
+**DECIDED in issue 10:** emitting one endpoint patches three files the project already owns, not one. The endpoint's own module file gains its controller and provider entries, `src/common/errors/error-status.ts` gains the code-to-status pairs the document declares (a code the map already holds gets no second entry, because a duplicate key in one object literal does not compile), and `src/app.module.ts` gains the module import and its registration. The route is served only when all three landed, so they are applied in that order, the project module last. Recorded in `docs/adr/0004-endpoint-emission.md`.
+
 OpenAPI is served at runtime from the decorators. No static document is written, so it cannot drift from the code.
 
 ## 6. Input format
@@ -85,7 +87,7 @@ A document declares `project`, one `endpoint` with its `resource`, `useCase`, `r
 
 ## 7. Verification, and what makes it credible
 
-- Generated project: `tsc --noEmit` clean, `npm test` green with unit and supertest e2e tests booting Nest with the in-memory adapter.
+- Generated project: `tsc --noEmit` clean, `npm test` green with unit and supertest e2e tests booting Nest with the in-memory adapter. Measured on a project `init` created and `add endpoint` extended: four suites, sixteen tests, three of them the endpoint's own stories.
 - Generator: golden test proving a fixed document produces byte-identical output, plus a rejection battery on the schema so the gate can fail.
 - Refusal test: a non-empty destination and an unmarked module are both rejected, with no partial write.
 - No network, no database, no Docker in any check.
@@ -98,7 +100,7 @@ Mitigations for the longer invocation: the README shows the full scoped command,
 
 The scope must exist on npm under the `borjalofe` account before OIDC trusted publishing can be configured; creating the scope is part of the release step, not of implementation.
 
-Remaining release work: README with the three-command demo once the commands exist, and OIDC trusted publishing. The CI gate is not release work any more: it exists since the package skeleton work unit and runs for every pull request. Publishing, tagging and any push remain human decisions.
+Remaining release work: README with the three-command demo over the patterns that exist, and OIDC trusted publishing. The CI gate is not release work any more: it exists since the package skeleton work unit and runs for every pull request. Publishing, tagging and any push remain human decisions.
 
 ## 9. Costs and risks
 

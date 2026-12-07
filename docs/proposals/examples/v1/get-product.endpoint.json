@@ -1,0 +1,96 @@
+{
+  "schemaVersion": "0.1.0",
+  "kind": "endpoint",
+  "project": {
+    "name": "product-api",
+    "packageName": "product-api",
+    "api": {
+      "versionHeader": "X-API-Version",
+      "supportedVersions": ["1"],
+      "representation": "rest",
+      "missingVersionStatus": 400
+    }
+  },
+  "endpoint": {
+    "operationId": "getProduct",
+    "module": "products",
+    "method": "GET",
+    "path": "/products/:uid",
+    "resource": {
+      "name": "product",
+      "pluralName": "products",
+      "identifier": "uid",
+      "fields": [
+        {"name": "uid", "type": "uuid", "required": true, "generated": true, "readonly": true},
+        {"name": "sku", "type": "string", "required": true, "unique": true},
+        {"name": "name", "type": "string", "required": true},
+        {"name": "active", "type": "boolean", "required": true},
+        {"name": "createdAt", "type": "date", "required": true, "generated": true, "readonly": true}
+      ]
+    },
+    "useCase": {
+      "name": "getProduct",
+      "pattern": "individual-query",
+      "input": [
+        {"name": "uid", "type": "uuid", "required": true}
+      ],
+      "output": {"kind": "resource", "cardinality": "one"},
+      "errors": [
+        {"code": "PRODUCT_NOT_FOUND", "status": 404},
+        {"code": "VALIDATION_FAILED", "status": 400}
+      ]
+    },
+    "request": [
+      {"source": "path", "name": "uid", "target": "uid"}
+    ],
+    "responses": [
+      {"status": 200, "body": "resource"},
+      {"status": 400, "body": "none", "error": "VALIDATION_FAILED"},
+      {"status": 404, "body": "none", "error": "PRODUCT_NOT_FOUND"}
+    ]
+  },
+  "stories": [
+    {
+      "id": "E-PRODUCT",
+      "title": "Read one product over REST",
+      "acceptanceCriteria": [
+        {
+          "id": "E-PRODUCT-OK",
+          "statement": "A stored product is returned with 200 and the identifier from the path.",
+          "testLevels": ["unit", "e2e"],
+          "examples": [
+            {
+              "given": "A stored product with uid 6f1b6b1e-9a1e-4b1e-8a1b-000000000001 and a supported X-API-Version.",
+              "when": "GET /products/:uid is called with that uid.",
+              "then": "HTTP 200 and the body equals the stored product."
+            }
+          ]
+        },
+        {
+          "id": "E-PRODUCT-NOT-FOUND",
+          "statement": "An unknown identifier maps PRODUCT_NOT_FOUND to 404 without changing stored data.",
+          "testLevels": ["e2e"],
+          "examples": [
+            {
+              "given": "An identifier that matches no stored product.",
+              "when": "GET /products/:uid is called with that uid.",
+              "then": "HTTP 404 with error code PRODUCT_NOT_FOUND, and the stored product still reads back unchanged."
+            }
+          ]
+        },
+        {
+          "id": "E-PRODUCT-VERSION",
+          "statement": "The version header is mandatory for this route.",
+          "testLevels": ["e2e"],
+          "examples": [
+            {
+              "given": "A stored product and no X-API-Version header.",
+              "when": "GET /products/:uid is called.",
+              "then": "HTTP 400 with error code UNSUPPORTED_API_VERSION, and the stored product still reads back unchanged."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

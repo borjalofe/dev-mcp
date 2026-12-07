@@ -12,6 +12,9 @@ const STATUS_BY_CODE: Readonly<Record<string, number>> = {
   NOT_FOUND: 404,
   CONFLICT: 409,
   INTERNAL_ERROR: 500,
+  // Codes that generated endpoints declare. dev-mcp writes between these markers.
+  // dev-mcp:error-status:start
+  // dev-mcp:error-status:end
 };
 
 export const INTERNAL_ERROR = "INTERNAL_ERROR";

@@ -6,9 +6,12 @@
  *
  * The semantic gate is deliberately not exported. It assumes a document that already
  * passed the structural gate, so calling it with anything else is a programming
- * error the type system states; the loader is the only supported way in. Emission,
- * the `init` generator that writes the project template set, and the MCP server
- * arrive in later work units.
+ * error the type system states; the loader is the only supported way in.
+ *
+ * Emission is exported as the two pieces it is made of: `runAddEndpoint` writes an
+ * endpoint into a project, and the pure `buildView` plus `planEndpointFiles` answer
+ * what it would write without touching a filesystem. The MCP server arrives in a
+ * later work unit.
  */
 
 export type {
@@ -51,4 +54,14 @@ export {
   markerStart,
 } from "./module/markers.js";
 export type { PatchRefusal, PatchResult } from "./module/patch.js";
-export { patchModule } from "./module/patch.js";
+export { patchModule, patchModuleRegions } from "./module/patch.js";
+export type { RegionEdit } from "./module/markers.js";
+export { insertBetweenAllMarkers } from "./module/markers.js";
+export type { AddEndpointArgs, AddEndpointArgsResult } from "./endpoint/args.js";
+export { parseAddEndpointArgs } from "./endpoint/args.js";
+export type { EndpointFile } from "./endpoint/plan.js";
+export { planEndpointFiles } from "./endpoint/plan.js";
+export type { EmitRefusal, EmitResult } from "./endpoint/run.js";
+export { runAddEndpoint } from "./endpoint/run.js";
+export type { EmitView, EmitViewResult } from "./endpoint/view.js";
+export { buildView } from "./endpoint/view.js";

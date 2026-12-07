@@ -4,7 +4,9 @@ A Model Context Protocol server that generates REST endpoints for NestJS project
 
 ## Status
 
-**Nothing is published.** `dev-mcp init` generates the project template set; `dev-mcp add endpoint` does not emit anything yet.
+**Nothing is published.** Two commands exist: `dev-mcp init` generates the project
+skeleton, and `dev-mcp add endpoint` emits one `individual-query` endpoint into a
+project `init` created.
 
 This repository contains the package manifest with the pinned dependency matrix, the
 strict TypeScript configuration, the test harness, the CI gate, the endpoint
@@ -12,8 +14,9 @@ contract loader, and the `init` generator. A document is checked against the
 published JSON Schema and then against the rules the schema cannot express, and
 every violation is reported with a JSON Pointer and one sentence. `init` writes a
 NestJS project with a version guard, a health surface, one error shape and a REST
-container, and refuses any destination that is not empty. `dev-mcp add endpoint`
-still exits non-zero with its usage. The plan for the rest of the generator is
+container, and refuses any destination that is not empty. `add endpoint` reads one
+endpoint document, writes its module slice and registers it. The plan for the
+rest of the generator is
 [`docs/proposals/v1-endpoint-pack.md`](docs/proposals/v1-endpoint-pack.md); the
 generation contract it narrows is
 [`docs/proposals/mvp-generation-contract.md`](docs/proposals/mvp-generation-contract.md).
@@ -96,6 +99,72 @@ which is why `files` lists it, and the templates are resolved from
 `import.meta.url` so the generator works from `dist/` and from any working
 directory.
 
+## The add endpoint command
+
+```text
+dev-mcp add endpoint <document.json> [--dir <path>] [--print]
+```
+
+The document goes through the same gate every command uses: the JSON Schema first,
+then the rules the schema cannot express, and each violation is printed with its
+pointer and one sentence. A refused document writes nothing. `--print` answers the
+question an author asks first, which files this document would produce, and writes
+nothing either. An unreadable path exits `2`; a document that fails the gate exits
+`1`.
+
+For one `individual-query` endpoint on the `product` resource, the run creates
+nine files:
+
+```text
+src/products/domain/product.entity.ts
+src/products/ports/product.repository.ts
+src/products/adapters/in-memory-product.repository.ts
+src/products/product.errors.ts
+src/products/dto/get-product.dto.ts
+src/products/use-cases/get-product.use-case.ts
+src/products/get-product.controller.ts
+src/products/products.module.ts
+test/get-product.e2e-spec.ts
+```
+
+and fills in three regions of files the project already has:
+
+| File | Entries |
+| --- | --- |
+| `src/products/products.module.ts` | the controller and the provider, or the file is created with them |
+| `src/common/errors/error-status.ts` | the code-to-status pairs the document declares, skipping a code the map already holds |
+| `src/app.module.ts` | the module import and its registration |
+
+The order matters and is fixed: the endpoint's files first, then its module, then
+the status map, then the application module. The application module carries the
+entry that makes the route reachable, so it goes last; a failure before it leaves a
+project that compiles and serves no new route, which the next run finishes.
+
+The use case depends on a `Symbol` token, never on the adapter, so replacing the
+in-memory repository with a database one is one provider line. Requests are
+validated in the DTO with Zod, because the generated `main.ts` deliberately wires
+no validation pipe. [ADR `core.004`](docs/adr/0004-endpoint-emission.md) records the
+rendering decision, the three regions and why the module goes last.
+
+Refusals, all of them before any write:
+
+| Refusal | When |
+| --- | --- |
+| `not-a-project` | the directory has no `package.json`, `src/app.module.ts` or status map |
+| `not-generated` | a file the run would patch carries no generated header |
+| `markers-missing` | a region's markers are absent; the message names the exact ones |
+| `file-conflict` | a file with a planned name exists and is not the file this document would produce |
+| `unsupported-pattern` | the document asks for a pattern this version does not emit |
+| `unsupported-version` | the document's `supportedVersions` is not the one the project serves |
+| `version-header-mismatch` | the project's version header is not the one the document declares |
+| `module-not-found` | the module file the run would patch is gone |
+| `template-failed` | a template did not render, so nothing was written |
+| `unsupported-identifier`, `unsupported-binding`, `unsupported-output`, `unsupported-version` | the document is valid and this emitter cannot express it yet |
+| `path-identifier-mismatch`, `unbound-input`, `missing-not-found-error`, `ambiguous-not-found-error` | the document contradicts its own resource, inputs or errors |
+
+The refusal names the reason instead of guessing, and none of them leaves a partial
+write behind: created files are removed and patched files are restored.
+
 ## Adding an endpoint to an existing module
 
 Every generated TypeScript file starts with this line:
@@ -119,13 +188,15 @@ providers: [
 ],
 ```
 
-The patcher inserts a provider or a controller immediately before the end marker
-of the matching region, indented to match it, and touches nothing else. The rest of
-the file keeps its formatting, its comments and its ordering, because nothing
-parses and reprints it. [ADR `core.003`](docs/adr/0003-marker-based-module-patching.md)
-records why an AST rewrite was rejected. `patchModule` is exported and covered by
-tests; the `add endpoint` command that calls it arrives with the pattern emitters
-in the next work units, and until then `dev-mcp` exposes `init` alone.
+Five regions exist: `controllers`, `providers`, `module-imports`,
+`module-registrations` and `error-status`, the last three inside
+`src/app.module.ts` and the status map. The patcher inserts an entry immediately
+before the end marker of the matching region, indented to match it, and touches
+nothing else. The rest of the file keeps its formatting, its comments and its
+ordering, because nothing parses and reprints it.
+[ADR `core.003`](docs/adr/0003-marker-based-module-patching.md) records why an AST
+rewrite was rejected. `patchModule` and `patchModuleRegions` are exported and
+covered by tests; `add endpoint` is the command that calls them.
 
 Three refusals, each of them before any write, so a failed patch leaves the module
 byte identical:
@@ -162,10 +233,12 @@ Two jobs are required status checks on `main`, and a third is advisory:
 src/index.ts             public entry point: the contract loader, the init generator and their types
 src/contract/            the schema, the structural gate and the semantic checks
 src/init/                the init arguments, the emitted path list and the generator
+src/endpoint/            the endpoint arguments, the view model, the file plan and the emitter
 src/module/              the generated header, the marker regions and the marker patch
 src/cli.ts               the dev-mcp binary
 src/docs-guard/          the documentation rule and its command line entry
 templates/init/          the Handlebars template set init renders, shipped in the package
+templates/endpoint/      the templates one endpoint renders, shipped in the package
 test/unit/               unit tests
 test/golden/init/        the emitted tree, byte for byte
 docs/proposals/          the generation contract, the v1 pack, their schemas and the validation evidence
