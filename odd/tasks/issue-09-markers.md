@@ -74,3 +74,5 @@ $ diff -u after-first.ts after-second.ts
 ```
 
 One insertion, and the second identical run reports `changed: false` and leaves the file alone. The same evidence is reproducible from the test suite: `test/unit/module-patch.test.ts` covers the same two runs.
+
+L8. Delivery shape and slice size. One pull request, one work unit commit (`83df94e`), 668 authored changed lines: 637 added, 31 deleted, lock files excluded. Past the ~400-line review slice, and it stays one commit on purpose: the templates, the golden tree, the pure text insertion, the file patch and the tests are one behaviour, and splitting the tests from the code they pin would only make the diff longer to review. This record commit is separate from the work unit, so the size is declared rather than discovered at review time.
