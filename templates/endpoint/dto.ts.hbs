@@ -16,7 +16,7 @@ const requestSchema = z.object({
 {{/each}}
 });
 
-export function {{parseFunction}}(raw: Record<string, string | undefined>): {{inputType}} {
+export function {{parseFunction}}(raw: {{dtoRawType}}): {{inputType}} {
   const parsed = requestSchema.safeParse(raw);
   if (!parsed.success) {
     throw new {{validationThrow}}(parsed.error.issues);

@@ -13,4 +13,6 @@ export const {{portToken}} = Symbol("{{portClass}}");
  */
 export interface {{portClass}} {
   findBy{{identifierClass}}({{identifier}}: string): Promise<{{resourceClass}} | undefined>;
+
+  save(record: {{resourceClass}}): Promise<{{resourceClass}}>;
 }

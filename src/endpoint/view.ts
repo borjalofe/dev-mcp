@@ -11,8 +11,10 @@
 
 import type {
   EndpointDocument,
+  EndpointPattern,
   EndpointResponse,
   HttpMethod,
+  RequestBinding,
   ResourceField,
   UseCaseInput,
   ValueType,
@@ -67,13 +69,16 @@ export type EmitSeedFieldView = {
  */
 export type EmitView = {
   readonly absentIdentifier: string;
+  readonly acceptsBody: boolean;
   readonly adapterClass: string;
   readonly adapterFile: string;
   readonly appModuleImportLine: string;
   readonly appModuleRegistrationLine: string;
+  readonly bodySample: string;
   readonly controllerClass: string;
   readonly controllerFile: string;
   readonly dtoFile: string;
+  readonly dtoRawType: string;
   readonly entityFile: string;
   readonly errorClasses: readonly EmitErrorClassView[];
   readonly errorsFile: string;
@@ -99,6 +104,7 @@ export type EmitView = {
   readonly operationFile: string;
   readonly parseFunction: string;
   readonly pathTemplate: string;
+  readonly pattern: EndpointPattern;
   readonly pluralName: string;
   readonly portClass: string;
   readonly portFile: string;
@@ -106,11 +112,13 @@ export type EmitView = {
   readonly resourceClass: string;
   readonly resourceName: string;
   readonly responseDecorators: readonly string[];
+  readonly returnsResource: boolean;
   readonly returnType: string;
   readonly seedFields: readonly EmitSeedFieldView[];
   readonly summary: string;
   readonly supportedVersion: string;
   readonly swaggerImports: string;
+  readonly updateAssignments: readonly string[];
   readonly useCaseClass: string;
   readonly useCaseFile: string;
   readonly validationErrorImport: string;
@@ -142,6 +150,12 @@ const SEED_DATE = "2026-01-01T00:00:00.000Z";
 
 const IDENTIFIER_TYPES: readonly ValueType[] = ["string", "uuid"];
 
+/** The patterns this build can write today. The other two refuse by name. */
+const EMITTED_PATTERNS: readonly EndpointPattern[] = ["individual-query", "field-update"];
+
+const UPDATED_UUID = "6f1b6b1e-9a1e-4b1e-8a1b-000000000002";
+const UPDATED_DATE = "2026-02-02T00:00:00.000Z";
+
 /** The TypeScript type a document value maps to. */
 export function tsTypeOf(type: ValueType): string {
   switch (type) {
@@ -165,6 +179,46 @@ export function zodSchemaOf(type: ValueType): string {
       return "z.uuid()";
     default:
       return "z.string()";
+  }
+}
+
+/**
+ * The zod schema a JSON body field maps to.
+ *
+ * A body is already typed, so there is no carrier to coerce: a boolean is a
+ * boolean and not the string "true". Only the path and query carriers travel as
+ * text, which is why {@link zodSchemaOf} keeps its own table.
+ */
+export function zodBodySchemaOf(type: ValueType): string {
+  switch (type) {
+    case "boolean":
+      return "z.boolean()";
+    case "number":
+      return "z.number()";
+    case "uuid":
+      return "z.uuid()";
+    case "email":
+      return "z.email()";
+    default:
+      return "z.string()";
+  }
+}
+
+/** The value the generated e2e writes, always different from the seed literal. */
+export function updatedValueOf(type: ValueType, name: string): string {
+  switch (type) {
+    case "boolean":
+      return "false";
+    case "date":
+      return `"${UPDATED_DATE}"`;
+    case "email":
+      return '"updated@example.test"';
+    case "number":
+      return "2";
+    case "uuid":
+      return `"${UPDATED_UUID}"`;
+    default:
+      return `"updated-${name}"`;
   }
 }
 
@@ -238,17 +292,29 @@ export function buildView(document: EndpointDocument): EmitViewResult {
   const { endpoint, project } = document;
   const { resource, useCase } = endpoint;
 
-  if (useCase.pattern !== "individual-query") {
+  if (!EMITTED_PATTERNS.includes(useCase.pattern)) {
     return {
-      message: `the ${useCase.pattern} pattern has no emitter yet; this build writes individual-query only`,
+      message: `the ${useCase.pattern} pattern has no emitter yet; this build writes ${EMITTED_PATTERNS.join(" and ")}`,
       ok: false,
       refusal: "unsupported-pattern",
     };
   }
 
-  if (useCase.output.kind !== "resource" || useCase.output.cardinality !== "one") {
+  // The body is what makes an update an update: the fields to change travel in it.
+  const acceptsBody = useCase.pattern === "field-update";
+  const returnsResource = useCase.output.kind === "resource" && useCase.output.cardinality === "one";
+
+  if (!acceptsBody && !returnsResource) {
     return {
-      message: "individual-query must return one resource, and this document declares another output",
+      message: `individual-query must return one resource, and this document declares another output`,
+      ok: false,
+      refusal: "unsupported-output",
+    };
+  }
+
+  if (acceptsBody && !returnsResource && useCase.output.kind !== "none") {
+    return {
+      message: `field-update must return one resource or nothing, and this document declares another output`,
       ok: false,
       refusal: "unsupported-output",
     };
@@ -262,10 +328,19 @@ export function buildView(document: EndpointDocument): EmitViewResult {
     };
   }
 
-  const bodyBinding = endpoint.request.find((binding) => binding.source === "body");
-  if (bodyBinding !== undefined) {
+  const bodyBindings = endpoint.request.filter((binding) => binding.source === "body");
+  if (acceptsBody && bodyBindings.length === 0) {
     return {
-      message: `a GET route cannot carry the body binding ${bodyBinding.name}; move it to path or query`,
+      message: `field-update needs at least one body binding carrying the fields to change, and this document declares none`,
+      ok: false,
+      refusal: "unsupported-binding",
+    };
+  }
+
+  const bodyBinding = bodyBindings[0];
+  if (!acceptsBody && bodyBinding !== undefined) {
+    return {
+      message: `a ${endpoint.method} route cannot carry the body binding ${bodyBinding.name}; move it to path or query`,
       ok: false,
       refusal: "unsupported-binding",
     };
@@ -274,7 +349,7 @@ export function buildView(document: EndpointDocument): EmitViewResult {
   const pathBindings = endpoint.request.filter((binding) => binding.source === "path");
   if (pathBindings.length !== 1 || pathBindings[0]!.name !== resource.identifier) {
     return {
-      message: `individual-query takes exactly one path parameter named ${resource.identifier}; this document declares ${pathBindings.map((binding) => binding.name).join(", ") || "none"}`,
+      message: `this pattern takes exactly one path parameter named ${resource.identifier}; this document declares ${pathBindings.map((binding) => binding.name).join(", ") || "none"}`,
       ok: false,
       refusal: "path-identifier-mismatch",
     };
@@ -293,7 +368,7 @@ export function buildView(document: EndpointDocument): EmitViewResult {
   const notFound = useCase.errors.filter((error) => error.status === 404);
   if (notFound.length === 0) {
     return {
-      message: `individual-query needs one declared 404 error so a missing ${resource.name} has a code`,
+      message: `${useCase.pattern} needs one declared 404 error so a missing ${resource.name} has a code`,
       ok: false,
       refusal: "missing-not-found-error",
     };
@@ -337,6 +412,24 @@ export function buildView(document: EndpointDocument): EmitViewResult {
   const controllerFile = `${operationFile}.controller`;
   const notFoundError = notFound[0]!;
 
+  // The DTO validates the whole request, so the controller hands it every carrier
+  // at once and gets one typed input back. A path value arrives as text and is
+  // coerced; a body value keeps the type the document declares.
+  const dtoBindings = endpoint.request;
+  const updateAssignments = useCase.input
+    .filter((input) => input.name !== identifier)
+    .map((input) => `${input.name}: input.${input.name},`);
+  const bodyProperties = bodyBindings.map(
+    (binding) =>
+      `${binding.name}: ${updatedValueOf(inputTypeOf(useCase.input, resource.fields, binding.target), binding.name)}`,
+  );
+  const nestImports = [
+    "Controller",
+    METHOD_DECORATOR[endpoint.method],
+    "Param",
+    ...(acceptsBody ? ["Body"] : []),
+  ].join(", ");
+
   const errorClasses: EmitErrorClassView[] = useCase.errors.map((error) => ({
     className: errorClassOf(error.code),
     code: error.code,
@@ -356,11 +449,14 @@ export function buildView(document: EndpointDocument): EmitViewResult {
         identifierTypeOf(resource) === "uuid" ? `"${ABSENT_UUID}"` : `"missing-${resource.name}"`,
       adapterClass,
       adapterFile,
+      acceptsBody,
       appModuleImportLine: `import { ${capitalize(moduleName)}Module } from "./${moduleName}/${moduleName}.module.js";`,
       appModuleRegistrationLine: `${capitalize(moduleName)}Module,`,
+      bodySample: `{ ${bodyProperties.join(", ")} }`,
       controllerClass: `${operationBase}Controller`,
       controllerFile,
       dtoFile: `${operationFile}.dto`,
+      dtoRawType: acceptsBody ? "Record<string, unknown>" : "Record<string, string | undefined>",
       entityFile: `${kebabCase(resource.name)}.entity`,
       errorClasses,
       errorsFile,
@@ -386,7 +482,7 @@ export function buildView(document: EndpointDocument): EmitViewResult {
         `{ provide: ${portToken}, useClass: ${adapterClass} },`,
         `${useCaseClass},`,
       ],
-      nestImports: ["Controller", METHOD_DECORATOR[endpoint.method], "Param"].join(", "),
+      nestImports,
       notFoundClass: notFoundClass ?? `${resourceClass}NotFoundError`,
       notFoundCode: notFoundError.code,
       notFoundStatus: notFoundError.status,
@@ -394,6 +490,7 @@ export function buildView(document: EndpointDocument): EmitViewResult {
       operationFile,
       parseFunction: `parse${operationBase}Request`,
       pathTemplate: endpoint.path,
+      pattern: useCase.pattern,
       pluralName: resource.pluralName,
       portClass,
       portFile,
@@ -401,11 +498,13 @@ export function buildView(document: EndpointDocument): EmitViewResult {
       resourceClass,
       resourceName: resource.name,
       responseDecorators: endpoint.responses.map((response) => responseDecorator(response, resource.name)),
-      returnType: resourceClass,
+      returnsResource,
+      returnType: returnsResource ? resourceClass : "void",
       seedFields: resource.fields.map((field) => ({ name: field.name, value: seedValueOf(field) })),
       summary: kebabCase(endpoint.operationId).replaceAll("-", " "),
       supportedVersion: version,
       swaggerImports,
+      updateAssignments,
       useCaseClass,
       useCaseFile,
       validationErrorImport:
@@ -415,9 +514,9 @@ export function buildView(document: EndpointDocument): EmitViewResult {
       validationThrow: validation?.className ?? "DomainError",
       versionHeader: project.api.versionHeader,
       versionHeaderLower: project.api.versionHeader.toLowerCase(),
-      zodFields: endpoint.request.map((binding) => ({
+      zodFields: dtoBindings.map((binding) => ({
         name: binding.name,
-        schema: zodSchemaOf(inputTypeOf(useCase.input, resource.fields, binding.target)),
+        schema: schemaForBinding(binding, useCase.input, resource.fields),
       })),
     },
   };
@@ -452,4 +551,27 @@ function inputTypeOf(
     return input.type;
   }
   return fields.find((field) => field.name === target)?.type ?? "string";
+}
+
+/**
+ * The schema one request field is validated with.
+ *
+ * A body field keeps its declared type and its declared optionality; a path or
+ * query field arrives as text and is coerced. The distinction lives here so the
+ * DTO template never has to know which carrier it is looking at.
+ */
+function schemaForBinding(
+  binding: RequestBinding,
+  inputs: readonly UseCaseInput[],
+  fields: readonly ResourceField[],
+): string {
+  const type = inputTypeOf(inputs, fields, binding.target);
+  const input = inputs.find((candidate) => candidate.name === binding.target);
+
+  if (binding.source !== "body") {
+    return zodSchemaOf(type);
+  }
+
+  const base = `${zodBodySchemaOf(type)}${input?.nullable === true ? ".nullable()" : ""}`;
+  return input?.required === false ? `${base}.optional()` : base;
 }

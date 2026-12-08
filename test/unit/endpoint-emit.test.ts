@@ -231,11 +231,61 @@ describe("add endpoint", () => {
     expect(lines.filter((line) => line.includes("get-product.use-case.js")).length).toBe(1);
   });
 
+  it("writes a field-update endpoint beside the read endpoint on the same resource", async () => {
+    const dir = await freshProject();
+    await runAddEndpoint(example(), { dir });
+
+    const update = await runAddEndpoint(example("set-product-active.endpoint.json"), { dir });
+    expect(update).toEqual({
+      ok: true,
+      // The resource's own files come out identical for both patterns, so the
+      // second endpoint finds them already written and only adds its own route.
+      patched: ["src/products/products.module.ts"],
+      unchanged: [
+        "src/app.module.ts",
+        "src/products/adapters/in-memory-product.repository.ts",
+        "src/products/domain/product.entity.ts",
+        "src/products/ports/product.repository.ts",
+        "src/products/product.errors.ts",
+      ],
+      written: [
+        "src/products/dto/set-product-active.dto.ts",
+        "src/products/set-product-active.controller.ts",
+        "src/products/use-cases/set-product-active.use-case.ts",
+        "test/set-product-active.e2e-spec.ts",
+      ],
+    });
+
+    const controller = await readFile(join(dir, "src/products/set-product-active.controller.ts"), "utf8");
+    expect(controller).toContain("@Patch(\"/products/:uid/active\")");
+    expect(controller).toContain("@Body() body: Record<string, unknown>,");
+
+    const dto = await readFile(join(dir, "src/products/dto/set-product-active.dto.ts"), "utf8");
+    expect(dto).toContain("active: z.boolean(),");
+    expect(dto).toContain("uid: z.uuid(),");
+
+    const useCase = await readFile(join(dir, "src/products/use-cases/set-product-active.use-case.ts"), "utf8");
+    expect(useCase).toContain("const saved = await this.port.save({");
+    expect(useCase).toContain("active: input.active,");
+    expect(useCase).toContain("throw new ProductNotFoundError([input.uid]);");
+
+    // The read route keeps working after the update exists: its module entry is
+    // untouched and the shared port gained the write the update needs.
+    const port = await readFile(join(dir, "src/products/ports/product.repository.ts"), "utf8");
+    expect(port).toContain("save(record: Product): Promise<Product>;");
+    const module = await readFile(join(dir, "src/products/products.module.ts"), "utf8");
+    expect(module.split("\n").filter((line) => line.includes("GetProductController,")).length).toBe(1);
+    expect(module.split("\n").filter((line) => line.includes("SetProductActiveController,")).length).toBe(1);
+  });
+
   it("refuses a pattern it has no emitter for and writes nothing", async () => {
     const dir = await freshProject();
     const before = await listFiles(dir);
 
-    const result = await runAddEndpoint(example("set-product-active.endpoint.json"), { dir });
+    const raw = draft();
+    raw.endpoint.useCase.pattern = "collection-query";
+
+    const result = await runAddEndpoint(raw as unknown as EndpointDocument, { dir });
 
     expect(result).toMatchObject({ ok: false, refusal: "unsupported-pattern" });
     expect(await listFiles(dir)).toEqual(before);

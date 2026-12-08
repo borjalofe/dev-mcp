@@ -33,7 +33,13 @@ export type EndpointFile = {
 };
 
 /**
- * The files one `individual-query` endpoint adds to a project.
+ * The files one endpoint adds to a project.
+ *
+ * The shared templates are emitted once per resource and come out identical for
+ * every pattern, so a second endpoint on the same resource finds them unchanged.
+ * The use case and the e2e test are what a pattern actually decides, so those two
+ * live in a directory named after the pattern; the DTO and the controller are one
+ * template each and read the pattern from the view.
  *
  * The module file is in the list like any other: it is rendered at the module
  * root once per endpoint and patched in memory before the first write, so a
@@ -47,11 +53,11 @@ export function planEndpointFiles(view: EmitView): EndpointFile[] {
     { template: "shared/port.ts.hbs", path: `${base}/ports/${view.portFile}.ts` },
     { template: "shared/adapter.ts.hbs", path: `${base}/adapters/${view.adapterFile}.ts` },
     { template: "shared/errors.ts.hbs", path: `${base}/${view.errorsFile}.ts` },
-    { template: "individual-query/use-case.ts.hbs", path: `${base}/use-cases/${view.useCaseFile}.ts` },
-    { template: "individual-query/dto.ts.hbs", path: `${base}/dto/${view.dtoFile}.ts` },
-    { template: "individual-query/controller.ts.hbs", path: `${base}/${view.controllerFile}.ts` },
+    { template: `${view.pattern}/use-case.ts.hbs`, path: `${base}/use-cases/${view.useCaseFile}.ts` },
+    { template: "dto.ts.hbs", path: `${base}/dto/${view.dtoFile}.ts` },
+    { template: "controller.ts.hbs", path: `${base}/${view.controllerFile}.ts` },
     { template: ENDPOINT_MODULE_TEMPLATE, path: `${base}/${view.moduleName}.module.ts` },
-    { template: "individual-query/e2e.ts.hbs", path: `test/${view.operationFile}.e2e-spec.ts` },
+    { template: `${view.pattern}/e2e.ts.hbs`, path: `test/${view.operationFile}.e2e-spec.ts` },
   ];
 }
 
