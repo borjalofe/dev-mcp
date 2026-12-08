@@ -316,13 +316,19 @@ export function buildView(document: EndpointDocument): EmitViewResult {
   }
 
   const resourceClass = capitalize(resource.name);
-  const operationBase = capitalize(useCase.name);
+  // Two identities, kept apart on purpose. The operation names the HTTP surface:
+  // the controller, the DTO, the test and the summary, one file each. The use case
+  // names the domain operation, and two endpoints may bind the same one, so its
+  // class and its input type follow that name and not the operation's.
+  const operationBase = capitalize(endpoint.operationId);
   const operationFile = kebabCase(endpoint.operationId);
+  const useCaseBase = capitalize(useCase.name);
   const identifier = resource.identifier;
   const identifierClass = capitalize(identifier);
   const moduleName = endpoint.module;
   const errorsFile = `${kebabCase(resource.name)}.errors`;
-  const useCaseFile = `${operationFile}.use-case`;
+  const useCaseClass = `${useCaseBase}UseCase`;
+  const useCaseFile = `${kebabCase(useCase.name)}.use-case`;
   const portClass = `${resourceClass}Repository`;
   const portToken = `${resource.name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toUpperCase()}_REPOSITORY`;
   const portFile = `${kebabCase(resource.name)}.repository`;
@@ -362,7 +368,7 @@ export function buildView(document: EndpointDocument): EmitViewResult {
       identifier,
       identifierClass,
       inputFields: useCase.input.map(inputView),
-      inputType: `${operationBase}Input`,
+      inputType: `${useCaseBase}Input`,
       mappedFields: endpoint.request.map((binding) => ({ name: binding.name, target: binding.target })),
       method: endpoint.method,
       methodDecorator: METHOD_DECORATOR[endpoint.method],
@@ -373,12 +379,12 @@ export function buildView(document: EndpointDocument): EmitViewResult {
         `import { ${portToken} } from "./ports/${portFile}.js";`,
         `import { ${adapterClass} } from "./adapters/${adapterFile}.js";`,
         `import { ${operationBase}Controller } from "./${controllerFile}.js";`,
-        `import { ${operationBase}UseCase } from "./use-cases/${useCaseFile}.js";`,
+        `import { ${useCaseClass} } from "./use-cases/${useCaseFile}.js";`,
       ],
       moduleName,
       moduleProviderLines: [
         `{ provide: ${portToken}, useClass: ${adapterClass} },`,
-        `${operationBase}UseCase,`,
+        `${useCaseClass},`,
       ],
       nestImports: ["Controller", METHOD_DECORATOR[endpoint.method], "Param"].join(", "),
       notFoundClass: notFoundClass ?? `${resourceClass}NotFoundError`,
@@ -397,10 +403,10 @@ export function buildView(document: EndpointDocument): EmitViewResult {
       responseDecorators: endpoint.responses.map((response) => responseDecorator(response, resource.name)),
       returnType: resourceClass,
       seedFields: resource.fields.map((field) => ({ name: field.name, value: seedValueOf(field) })),
-      summary: kebabCase(useCase.name).replaceAll("-", " "),
+      summary: kebabCase(endpoint.operationId).replaceAll("-", " "),
       supportedVersion: version,
       swaggerImports,
-      useCaseClass: `${operationBase}UseCase`,
+      useCaseClass,
       useCaseFile,
       validationErrorImport:
         validation === undefined
