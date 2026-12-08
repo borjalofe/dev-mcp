@@ -79,14 +79,15 @@ A different file under a generated name belongs to a different endpoint, and it 
 not this run's to overwrite.
 
 **A pattern owns the files it decides, and only those.** `templates/endpoint/` is
-split by who varies: `shared/` holds the files one resource needs once (entity,
-port, adapter, errors, module), `dto.ts.hbs` and `controller.ts.hbs` sit at the root
-because one template reads the pattern from the view, and `individual-query/` and
-`field-update/` hold the two files a pattern actually decides - the use case and the
-e2e test. `planEndpointFiles` writes `${view.pattern}/use-case.ts.hbs` and
-`${view.pattern}/e2e.ts.hbs`, so a third pattern is a directory plus a view branch,
-and the files a second endpoint of the same resource shares stay byte-identical
-instead of drifting into a `file-conflict`.
+split by who varies: `shared/` holds the templates for the files one resource needs
+once (entity, port, adapter, module), `dto.ts.hbs` and `controller.ts.hbs` sit at
+the root because one template reads the pattern from the view, and
+`individual-query/`, `collection-query/` and `field-update/` hold the two files a
+pattern actually decides - the use case and the e2e test. `planEndpointFiles`
+writes `${view.pattern}/use-case.ts.hbs` and `${view.pattern}/e2e.ts.hbs`, so a
+fourth pattern is a directory plus a view branch, and the files a second endpoint
+of the same resource shares stay byte-identical instead of drifting into a
+`file-conflict`.
 
 **The port carries the write from the first pattern that needs one.** A
 `field-update` use case reads the record, merges the declared fields and writes it
@@ -103,6 +104,41 @@ one place: the path value arrives as text and is coerced, the body value keeps t
 type the document declares (`z.boolean()` for a boolean, not the string carrier the
 query path uses). One parse function, one error, one shape - the body is not a
 second request pipeline.
+
+**The collection grammar belongs to the pattern, not to the document.** A
+`collection-query` accepts `page`, `pageSize`, `q`, `sort` and one
+`filter.<field>` per field the resource declares, and the view synthesizes the whole
+surface from the pattern and `resource.fields`. Enumerating each parameter as a
+request binding would let two documents for one resource declare two different
+grammars, and would let a document declare a filter for a field the resource does not
+have. The surface therefore is not counted in `mappedFields`, which stays the
+record of what the document itself declares. `sort` is an enum of `<field>:asc` and
+`<field>:desc` built from the declared fields, so an unknown field or direction is a
+`VALIDATION_FAILED` and not a silent no-op.
+
+**A collection answers no 404 and takes no path parameter, and both are refusals.**
+The pattern gate for `collection-query` rejects a declared 404
+(`unexpected-not-found-error`), a path binding (`path-identifier-mismatch`) and a
+declared query binding (`unsupported-binding`), rather than emitting a route whose
+documented statuses it can never produce. A document that declares one is wrong
+about its own pattern, and saying so before any write is cheaper than a route that
+returns 500 where its OpenAPI file promises 404.
+
+**The errors file is named after the use case, not after the resource.** Its content
+is the set of failures one use case names, and the first slice made that visible: a
+resource-wide `product.errors.ts` carries whatever the first document declared, so a
+collection that answers no 404 renders a smaller set and lands in `file-conflict`
+against its own sibling. Naming it after the operation would be the other error: two
+routes may bind one use case, and each would then rewrite a file the other owns. The
+use case is the unit that names failures, so it owns the file; a route that shares
+the use case shares its errors by construction.
+
+**The port carries the page query, and the adapter owns the mechanics.**
+`page(query: PageQuery): Promise<PageResult<T>>` is one method that searches,
+filters, orders and slices, and the in-memory adapter implements it over an array.
+The use case computes the bounds through the project's own `resolvePagination` and
+never walks the collection itself, so a database adapter replaces one method
+with a query instead of re-implementing paging in every use case.
 
 ## Alternatives rejected
 
@@ -129,6 +165,10 @@ second request pipeline.
   entry in each of the three patched files. `test/unit/endpoint-emit.test.ts`
   asserts the file list, the escaped-quote gate, the registration and the second
   run's `unchanged` set.
+- A project generated before issue 13 keeps an orphaned
+  `src/<module>/<resource>.errors.ts`. Nothing imports it - every use case imports
+  its own `<useCase>.errors.js` - so deleting it is safe and the next run reports
+  the files it now owns. Nothing is published, so no consumer has to migrate.
 - `templates/endpoint/**` joins `templates/init/**` in the published package.
 - An endpoint whose codes are all known patches two files instead of three, so the
   `patched` list differs between a novel code and a reused one. That is reported,
