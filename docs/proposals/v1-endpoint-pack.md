@@ -1,6 +1,6 @@
 # v1 endpoint pack for REST APIs
 
-Status: proposal; the contract loader and its semantic checks are implemented (issue 7), the project generator is implemented (issue 8), marker patching is implemented (issue 9), the `individual-query` emitter is implemented (issue 10), and the `field-update` emitter is implemented (issue 11). `collection-query` and `resource-create` are not. This document narrows the scope of `mvp-generation-contract.md`; it does not replace it. The 17 sections stay as the v2 reference, and the v1 format is declared compatible with its vocabulary so a v1 document migrates without a rewrite.
+Status: proposal; the contract loader and its semantic checks are implemented (issue 7), the project generator is implemented (issue 8), marker patching is implemented (issue 9), the `individual-query` emitter is implemented (issue 10), the `field-update` emitter is implemented (issue 11), and the `collection-query` emitter is implemented (issue 13). `resource-create` is not. This document narrows the scope of `mvp-generation-contract.md`; it does not replace it. The 17 sections stay as the v2 reference, and the v1 format is declared compatible with its vocabulary so a v1 document migrates without a rewrite.
 
 Labels: **AGREED** is a human decision. **PROPOSED** is a reviewable technical choice. **PENDING** is unfinished work with a named gap.
 
@@ -75,9 +75,31 @@ test/<operation>.e2e-spec.ts
 
 **DECIDED in issue 10:** emitting one endpoint patches three files the project already owns, not one. The endpoint's own module file gains its controller and provider entries, `src/common/errors/error-status.ts` gains the code-to-status pairs the document declares (a code the map already holds gets no second entry, because a duplicate key in one object literal does not compile), and `src/app.module.ts` gains the module import and its registration. The route is served only when all three landed, so they are applied in that order, the project module last. Recorded in `docs/adr/0004-endpoint-emission.md`.
 
-**DECIDED in issue 11:** the nine files above are not one pattern's files. Five of them belong to the resource and are rendered identically by every pattern, so the second endpoint on a resource finds them unchanged instead of colliding under its own name. A pattern decides two of them - the use case and the e2e test - and those live in `templates/endpoint/<pattern>/`. The DTO and the controller are one template each and read the pattern from the view: `field-update` answers `PATCH` with a body, and the body is validated with the type the document declares rather than the text carrier a path uses. The port gains `save` beside `findBy<Identifier>`, because an update writes through the port and never through the adapter.
+**DECIDED in issue 11:** the nine files above are not one pattern's files. Four of them belong to the resource - the entity, the port, the adapter and the module - and are rendered identically by every pattern, so the second endpoint on a resource finds them unchanged instead of colliding under its own name; the errors file follows the use case, as issue 13 records below. A pattern decides two of them - the use case and the e2e test - and those live in `templates/endpoint/<pattern>/`. The DTO and the controller are one template each and read the pattern from the view: `field-update` answers `PATCH` with a body, and the body is validated with the type the document declares rather than the text carrier a path uses. The port gains `save` beside `findBy<Identifier>`, because an update writes through the port and never through the adapter.
 
 OpenAPI is served at runtime from the decorators. No static document is written, so it cannot drift from the code.
+
+**DECIDED in issue 13:** `collection-query` is the third emitted pattern. It answers `GET /<pluralName>` with the project's own container, `{ items, pagination }`, where `pagination` is `{ page, pageSize, total, totalPages }`. The route takes no path parameter and declares no 404 error: a collection has no identifier and no single missing resource, so a document that declares either is refused by name.
+
+**DECIDED in issue 13:** the errors file is named after the use case, not after the resource. Its content is the set of failures one use case names, so a resource-wide name gives one path to every route of the resource and the first document whose error set differs - a collection, which answers no 404 - collides with its own siblings. Naming it after the operation would be worse: two routes may bind one use case, and each would rewrite the other's file. The resource keeps the entity, the port, the adapter and the module, which every document renders identically.
+
+The query grammar is fixed by the pattern, not declared per document, and comes from the generated project's `pagination.ts` plus the fields the resource declares:
+
+```text
+GET /<pluralName>?page=<n>&pageSize=<n>&q=<text>&sort=<field>:<asc|desc>&filter.<field>=<value>
+```
+
+| Parameter | Accepted values | Answer when refused |
+| --- | --- | --- |
+| `page` | integer, 1 or greater; default 1 | 400 `VALIDATION_FAILED` |
+| `pageSize` | integer, 1 to 100; default 25 | 400 `VALIDATION_FAILED` |
+| `q` | text, matched as a case-insensitive substring over the resource's `string` and `email` fields | nothing to refuse: a query that matches no record is an empty page |
+| `sort` | `<field>:asc` or `<field>:desc` for a declared resource field | 400 `VALIDATION_FAILED` |
+| `filter.<field>` | equality for any declared field, after the field's type coerces the text value | 400 `VALIDATION_FAILED` |
+
+An out-of-range page, size, sort field or sort direction is refused, never clamped: answering 200 with a page the client did not ask for hides the mistake. A filter whose text the field's type cannot coerce is refused the same way.
+
+The surface is derived from `resource.fields`, so two documents for the same resource cannot produce two grammars, and a field added to the resource becomes sortable and filterable without a second declaration. Search, filter, order and slicing live in the in-memory adapter behind one port method, `page(query)`, so a database adapter replaces that method without touching the use case. Example: `docs/proposals/examples/v1/list-products.endpoint.json`.
 
 ## 6. Input format
 
