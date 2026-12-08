@@ -95,8 +95,8 @@ describe("add endpoint", () => {
       "src/products/domain/product.entity.ts",
       "src/products/dto/get-product.dto.ts",
       "src/products/get-product.controller.ts",
+      "src/products/get-product.errors.ts",
       "src/products/ports/product.repository.ts",
-      "src/products/product.errors.ts",
       "src/products/products.module.ts",
       "src/products/use-cases/get-product.use-case.ts",
       "test/get-product.e2e-spec.ts",
@@ -140,7 +140,7 @@ describe("add endpoint", () => {
     await runAddEndpoint(example(), { dir });
 
     const dto = await readFile(join(dir, "src/products/dto/get-product.dto.ts"), "utf8");
-    expect(dto).toContain('import { ValidationFailedError } from "../product.errors.js";');
+    expect(dto).toContain('import { ValidationFailedError } from "../get-product.errors.js";');
     expect(dto).toContain("uid: z.uuid(),");
     expect(dto).not.toContain("&quot;");
     expect(dto).not.toContain("&#x27;");
@@ -151,6 +151,7 @@ describe("add endpoint", () => {
     await runAddEndpoint(example(), { dir });
 
     const controller = await readFile(join(dir, "src/products/get-product.controller.ts"), "utf8");
+    expect(controller).toContain("execute(parseGetProductRequest(params));\n  }");
     expect(controller).toContain('@Get("/products/:uid")');
     expect(controller).toContain('@ApiParam({ name: "uid", type: String })');
     expect(controller).toContain('name: "X-API-Version",');
@@ -246,11 +247,11 @@ describe("add endpoint", () => {
         "src/products/adapters/in-memory-product.repository.ts",
         "src/products/domain/product.entity.ts",
         "src/products/ports/product.repository.ts",
-        "src/products/product.errors.ts",
       ],
       written: [
         "src/products/dto/set-product-active.dto.ts",
         "src/products/set-product-active.controller.ts",
+        "src/products/set-product-active.errors.ts",
         "src/products/use-cases/set-product-active.use-case.ts",
         "test/set-product-active.e2e-spec.ts",
       ],
@@ -293,12 +294,52 @@ describe("add endpoint", () => {
     const before = await listFiles(dir);
 
     const raw = draft();
-    raw.endpoint.useCase.pattern = "collection-query";
+    raw.endpoint.useCase.pattern = "resource-create";
 
     const result = await runAddEndpoint(raw as unknown as EndpointDocument, { dir });
 
     expect(result).toMatchObject({ ok: false, refusal: "unsupported-pattern" });
     expect(await listFiles(dir)).toEqual(before);
+  });
+
+  it("emits a collection route whose page, search, order and filter live behind the port", async () => {
+    const dir = await freshProject();
+
+    const result = await runAddEndpoint(example("list-products.endpoint.json"), { dir });
+
+    expect(result).toMatchObject({ ok: true });
+
+    // The DTO is the only place the grammar is spelled out: a filter key carries a
+    // dot, so it is a quoted object key, and the order is an enum of the fields.
+    const dto = await readFile(join(dir, "src/products/dto/list-products.dto.ts"), "utf8");
+    expect(dto).toContain('"filter.active": ');
+    expect(dto).toContain('active: parsed.data["filter.active"],');
+    expect(dto).toContain('"sku:desc"');
+    expect(dto).toContain('sort: parsed.data.sort,');
+
+    const controller = await readFile(join(dir, "src/products/list-products.controller.ts"), "utf8");
+    expect(controller).toContain("@Query() query: Record<string, string | undefined>,");
+    expect(controller).toContain("Promise<Container<Product>>");
+    expect(controller).not.toContain("@ApiParam");
+    // One blank line before the closing brace is what a template block that is not
+    // closed on its own line leaves behind.
+    expect(controller).toContain("execute(parseListProductsRequest(query));\n  }");
+
+    const useCase = await readFile(join(dir, "src/products/use-cases/list-products.use-case.ts"), "utf8");
+    expect(useCase).toContain("resolvePagination(requested, 0)");
+    expect(useCase).toContain("pagination: resolvePagination(requested, total)");
+
+    const port = await readFile(join(dir, "src/products/ports/product.repository.ts"), "utf8");
+    expect(port).toContain("page(query: PageQuery): Promise<PageResult<Product>>;");
+
+    // The e2e states the behaviour the issue is measured on: the bounds are
+    // refused, and the requests that fail leave both records as the seed wrote them.
+    const e2e = await readFile(join(dir, "test/list-products.e2e-spec.ts"), "utf8");
+    expect(e2e).toContain("?page=0");
+    expect(e2e).toContain("?pageSize=101");
+    expect(e2e).toContain("?sort=uid:sideways");
+    expect(e2e).toContain("?filter.uid=6f1b6b1e-9a1e-4b1e-8a1b-000000000001");
+    expect(e2e).toContain("UNSUPPORTED_API_VERSION");
   });
 
   it("refuses a directory that is not a generated project", async () => {

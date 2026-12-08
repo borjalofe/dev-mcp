@@ -26,6 +26,7 @@ export type EmitRefusal =
   | "missing-not-found-error"
   | "path-identifier-mismatch"
   | "unbound-input"
+  | "unexpected-not-found-error"
   | "unsupported-binding"
   | "unsupported-identifier"
   | "unsupported-output"
@@ -60,6 +61,17 @@ export type EmitSeedFieldView = {
   readonly value: string;
 };
 
+/** One parameter of the query surface a collection route accepts. */
+export type EmitQueryFieldView = {
+  readonly description: string;
+  /** The key as it travels in the URL, which is also the swagger parameter name. */
+  readonly name: string;
+  readonly schema: string;
+  readonly swaggerType: string;
+  /** The same key as a zod object literal key, quoted when it carries a dot. */
+  readonly zodName: string;
+};
+
 /**
  * Everything the individual-query templates interpolate.
  *
@@ -83,6 +95,9 @@ export type EmitView = {
   readonly errorClasses: readonly EmitErrorClassView[];
   readonly errorsFile: string;
   readonly fields: readonly EmitFieldView[];
+  readonly filterFields: readonly string[];
+  readonly filterSeedText: string;
+  readonly hasQueryGrammar: boolean;
   readonly identifier: string;
   readonly identifierClass: string;
   readonly inputFields: readonly EmitFieldView[];
@@ -102,6 +117,7 @@ export type EmitView = {
   readonly notFoundStatus: number;
   readonly operation: string;
   readonly operationFile: string;
+  readonly otherFields: readonly EmitSeedFieldView[];
   readonly parseFunction: string;
   readonly pathTemplate: string;
   readonly pattern: EndpointPattern;
@@ -109,12 +125,16 @@ export type EmitView = {
   readonly portClass: string;
   readonly portFile: string;
   readonly portToken: string;
+  readonly queryDecorators: readonly string[];
   readonly resourceClass: string;
   readonly resourceName: string;
   readonly responseDecorators: readonly string[];
+  readonly returnsCollection: boolean;
   readonly returnsResource: boolean;
   readonly returnType: string;
+  readonly searchableFields: string;
   readonly seedFields: readonly EmitSeedFieldView[];
+  readonly sortField: string;
   readonly summary: string;
   readonly supportedVersion: string;
   readonly swaggerImports: string;
@@ -150,11 +170,18 @@ const SEED_DATE = "2026-01-01T00:00:00.000Z";
 
 const IDENTIFIER_TYPES: readonly ValueType[] = ["string", "uuid"];
 
-/** The patterns this build can write today. The other two refuse by name. */
-const EMITTED_PATTERNS: readonly EndpointPattern[] = ["individual-query", "field-update"];
+/** The patterns this build can write today. The remaining one refuses by name. */
+const EMITTED_PATTERNS: readonly EndpointPattern[] = [
+  "individual-query",
+  "collection-query",
+  "field-update",
+];
 
 const UPDATED_UUID = "6f1b6b1e-9a1e-4b1e-8a1b-000000000002";
 const UPDATED_DATE = "2026-02-02T00:00:00.000Z";
+
+/** The types a case-insensitive search can look into, because they carry text. */
+const SEARCHABLE_TYPES: readonly ValueType[] = ["email", "string"];
 
 /** The TypeScript type a document value maps to. */
 export function tsTypeOf(type: ValueType): string {
@@ -294,7 +321,7 @@ export function buildView(document: EndpointDocument): EmitViewResult {
 
   if (!EMITTED_PATTERNS.includes(useCase.pattern)) {
     return {
-      message: `the ${useCase.pattern} pattern has no emitter yet; this build writes ${EMITTED_PATTERNS.join(" and ")}`,
+      message: `the ${useCase.pattern} pattern has no emitter yet; this build writes ${enumerated(EMITTED_PATTERNS)}`,
       ok: false,
       refusal: "unsupported-pattern",
     };
@@ -302,9 +329,22 @@ export function buildView(document: EndpointDocument): EmitViewResult {
 
   // The body is what makes an update an update: the fields to change travel in it.
   const acceptsBody = useCase.pattern === "field-update";
+  // A collection route pages over its records, so its query carries the grammar and
+  // no path parameter ever reaches it.
+  const hasQueryGrammar = useCase.pattern === "collection-query";
+  const returnsCollection =
+    useCase.output.kind === "resource" && useCase.output.cardinality === "many";
   const returnsResource = useCase.output.kind === "resource" && useCase.output.cardinality === "one";
 
-  if (!acceptsBody && !returnsResource) {
+  if (hasQueryGrammar && !returnsCollection) {
+    return {
+      message: `collection-query must return many resources, and this document declares another output`,
+      ok: false,
+      refusal: "unsupported-output",
+    };
+  }
+
+  if (!acceptsBody && !hasQueryGrammar && !returnsResource) {
     return {
       message: `individual-query must return one resource, and this document declares another output`,
       ok: false,
@@ -346,8 +386,25 @@ export function buildView(document: EndpointDocument): EmitViewResult {
     };
   }
 
+  const queryBindings = endpoint.request.filter((binding) => binding.source === "query");
+  if (hasQueryGrammar && queryBindings.length > 0) {
+    return {
+      message: `collection-query builds its query surface from the resource fields, so the declared query binding ${queryBindings.map((binding) => binding.name).join(", ")} would duplicate it`,
+      ok: false,
+      refusal: "unsupported-binding",
+    };
+  }
+
   const pathBindings = endpoint.request.filter((binding) => binding.source === "path");
-  if (pathBindings.length !== 1 || pathBindings[0]!.name !== resource.identifier) {
+  if (hasQueryGrammar) {
+    if (pathBindings.length > 0) {
+      return {
+        message: `collection-query takes no path parameter, and this document declares ${pathBindings.map((binding) => binding.name).join(", ")}`,
+        ok: false,
+        refusal: "path-identifier-mismatch",
+      };
+    }
+  } else if (pathBindings.length !== 1 || pathBindings[0]!.name !== resource.identifier) {
     return {
       message: `${useCase.pattern} takes exactly one path parameter named ${resource.identifier}; this document declares ${pathBindings.map((binding) => binding.name).join(", ") || "none"}`,
       ok: false,
@@ -366,19 +423,31 @@ export function buildView(document: EndpointDocument): EmitViewResult {
   }
 
   const notFound = useCase.errors.filter((error) => error.status === 404);
-  if (notFound.length === 0) {
-    return {
-      message: `${useCase.pattern} needs one declared 404 error so a missing ${resource.name} has a code`,
-      ok: false,
-      refusal: "missing-not-found-error",
-    };
-  }
-  if (notFound.length > 1) {
-    return {
-      message: `two declared 404 errors (${notFound.map((error) => error.code).join(", ")}) make the missing-${resource.name} answer ambiguous`,
-      ok: false,
-      refusal: "ambiguous-not-found-error",
-    };
+  if (hasQueryGrammar) {
+    // A collection has no identifier and therefore no single record to miss, so a
+    // declared 404 would promise a status the route can never answer with.
+    if (notFound.length > 0) {
+      return {
+        message: `collection-query has no single ${resource.name} to miss, so the declared 404 (${notFound.map((error) => error.code).join(", ")}) would never be answered`,
+        ok: false,
+        refusal: "unexpected-not-found-error",
+      };
+    }
+  } else {
+    if (notFound.length === 0) {
+      return {
+        message: `${useCase.pattern} needs one declared 404 error so a missing ${resource.name} has a code`,
+        ok: false,
+        refusal: "missing-not-found-error",
+      };
+    }
+    if (notFound.length > 1) {
+      return {
+        message: `two declared 404 errors (${notFound.map((error) => error.code).join(", ")}) make the missing-${resource.name} answer ambiguous`,
+        ok: false,
+        refusal: "ambiguous-not-found-error",
+      };
+    }
   }
 
   const version = project.api.supportedVersions[0];
@@ -401,7 +470,13 @@ export function buildView(document: EndpointDocument): EmitViewResult {
   const identifier = resource.identifier;
   const identifierClass = capitalize(identifier);
   const moduleName = endpoint.module;
-  const errorsFile = `${kebabCase(resource.name)}.errors`;
+  // The file lists the failures this use case names, so it is named after the use
+  // case rather than after the resource. A resource-wide name hands one path to
+  // every route of the resource, so the first document whose error set differs -
+  // a collection that answers no 404 - would be refused as a conflict with its own
+  // siblings; an operation-wide name would split the file between two routes that
+  // share one use case and rewrite it once per route.
+  const errorsFile = `${kebabCase(useCase.name)}.errors`;
   const useCaseClass = `${useCaseBase}UseCase`;
   const useCaseFile = `${kebabCase(useCase.name)}.use-case`;
   const portClass = `${resourceClass}Repository`;
@@ -410,7 +485,12 @@ export function buildView(document: EndpointDocument): EmitViewResult {
   const adapterClass = `InMemory${resourceClass}Repository`;
   const adapterFile = `in-memory-${kebabCase(resource.name)}.repository`;
   const controllerFile = `${operationFile}.controller`;
-  const notFoundError = notFound[0]!;
+  const notFoundError = notFound[0];
+  // A collection answers no 404, so the three fields below stay empty instead of
+  // pretending a code exists; the templates that print them belong to the patterns
+  // that declare one.
+  const queryFields = hasQueryGrammar ? queryFieldsOf(resource) : [];
+  const identifierField = resource.fields.find((field) => field.name === resource.identifier);
 
   // The DTO validates the whole request, so the controller hands it every carrier
   // at once and gets one typed input back. A path value arrives as text and is
@@ -426,7 +506,7 @@ export function buildView(document: EndpointDocument): EmitViewResult {
   const nestImports = [
     "Controller",
     METHOD_DECORATOR[endpoint.method],
-    "Param",
+    ...(hasQueryGrammar ? ["Query"] : ["Param"]),
     ...(acceptsBody ? ["Body"] : []),
   ].join(", ");
 
@@ -437,10 +517,19 @@ export function buildView(document: EndpointDocument): EmitViewResult {
     status: error.status,
   }));
 
-  const notFoundClass = errorClasses.find((error) => error.code === notFoundError.code)?.className;
+  const notFoundClass =
+    notFoundError === undefined
+      ? undefined
+      : errorClasses.find((error) => error.code === notFoundError.code)?.className;
 
   const validation = errorClasses.find((error) => error.code === "VALIDATION_FAILED");
-  const swaggerImports = ["ApiHeader", "ApiOperation", "ApiParam", "ApiResponse", "ApiTags"].join(", ");
+  const swaggerImports = [
+    "ApiHeader",
+    "ApiOperation",
+    ...(hasQueryGrammar ? ["ApiQuery"] : ["ApiParam"]),
+    "ApiResponse",
+    "ApiTags",
+  ].join(", ");
 
   return {
     ok: true,
@@ -461,6 +550,9 @@ export function buildView(document: EndpointDocument): EmitViewResult {
       errorClasses,
       errorsFile,
       fields: resource.fields.map(fieldView),
+      filterFields: hasQueryGrammar ? resource.fields.map((field) => field.name) : [],
+      filterSeedText: identifierField === undefined ? SEED_UUID : plainSeedValueOf(identifierField),
+      hasQueryGrammar,
       identifier,
       identifierClass,
       inputFields: useCase.input.map(inputView),
@@ -484,10 +576,14 @@ export function buildView(document: EndpointDocument): EmitViewResult {
       ],
       nestImports,
       notFoundClass: notFoundClass ?? `${resourceClass}NotFoundError`,
-      notFoundCode: notFoundError.code,
-      notFoundStatus: notFoundError.status,
+      notFoundCode: notFoundError?.code ?? "",
+      notFoundStatus: notFoundError?.status ?? 0,
       operation: endpoint.operationId,
       operationFile,
+      otherFields: resource.fields.map((field) => ({
+        name: field.name,
+        value: updatedValueOf(field.type, field.name),
+      })),
       parseFunction: `parse${operationBase}Request`,
       pathTemplate: endpoint.path,
       pattern: useCase.pattern,
@@ -495,12 +591,24 @@ export function buildView(document: EndpointDocument): EmitViewResult {
       portClass,
       portFile,
       portToken,
+      queryDecorators: queryFields.map(queryDecoratorOf),
       resourceClass,
       resourceName: resource.name,
       responseDecorators: endpoint.responses.map((response) => responseDecorator(response, resource.name)),
+      returnsCollection,
       returnsResource,
-      returnType: returnsResource ? resourceClass : "void",
+      returnType: returnsCollection
+        ? `Container<${resourceClass}>`
+        : returnsResource
+          ? resourceClass
+          : "void",
+      searchableFields: resource.fields
+        .filter((field) => SEARCHABLE_TYPES.includes(field.type))
+        .map((field) => `"${field.name}"`)
+        .join(", "),
       seedFields: resource.fields.map((field) => ({ name: field.name, value: seedValueOf(field) })),
+      sortField:
+        resource.fields.find((field) => SEARCHABLE_TYPES.includes(field.type))?.name ?? identifier,
       summary: kebabCase(endpoint.operationId).replaceAll("-", " "),
       supportedVersion: version,
       swaggerImports,
@@ -514,10 +622,12 @@ export function buildView(document: EndpointDocument): EmitViewResult {
       validationThrow: validation?.className ?? "DomainError",
       versionHeader: project.api.versionHeader,
       versionHeaderLower: project.api.versionHeader.toLowerCase(),
-      zodFields: dtoBindings.map((binding) => ({
-        name: binding.name,
-        schema: schemaForBinding(binding, useCase.input, resource.fields),
-      })),
+      zodFields: hasQueryGrammar
+        ? queryFields.map((field) => ({ name: field.zodName, schema: field.schema }))
+        : dtoBindings.map((binding) => ({
+            name: binding.name,
+            schema: schemaForBinding(binding, useCase.input, resource.fields),
+          })),
     },
   };
 }
@@ -574,4 +684,113 @@ function schemaForBinding(
 
   const base = `${zodBodySchemaOf(type)}${input?.nullable === true ? ".nullable()" : ""}`;
   return input?.required === false ? `${base}.optional()` : base;
+}
+
+/** A list written as a sentence: `a, b and c`. */
+function enumerated(values: readonly string[]): string {
+  if (values.length <= 1) {
+    return values.join("");
+  }
+  return `${values.slice(0, -1).join(", ")} and ${values[values.length - 1]}`;
+}
+
+/** A query key that carries a dot is written as a quoted zod object key. */
+function quotedKey(name: string): string {
+  return name.includes(".") ? `"${name}"` : name;
+}
+
+/** The order a collection accepts: one declared field and one direction, spelled out. */
+function sortEnumOf(fields: readonly ResourceField[]): string {
+  const values = fields.flatMap((field) => [`"${field.name}:asc"`, `"${field.name}:desc"`]);
+  return `z.enum([${values.join(", ")}])`;
+}
+
+/** The schema one filter value is read with, derived from the field's own type. */
+function filterSchemaOf(type: ValueType): string {
+  switch (type) {
+    case "date":
+      return "z.iso.datetime()";
+    case "email":
+      return "z.email()";
+    default:
+      return zodSchemaOf(type);
+  }
+}
+
+/** The swagger type a query value is documented with. */
+function swaggerTypeOf(type: ValueType): string {
+  switch (type) {
+    case "boolean":
+      return "Boolean";
+    case "number":
+      return "Number";
+    default:
+      return "String";
+  }
+}
+
+/**
+ * The query surface a collection route accepts.
+ *
+ * The grammar belongs to the pattern rather than to the document: one page, one
+ * size, one search, one order and one filter per field the resource declares. A
+ * document cannot widen or narrow it, so two documents for one resource cannot
+ * disagree about what the route accepts.
+ */
+function queryFieldsOf(resource: {
+  readonly fields: readonly ResourceField[];
+}): EmitQueryFieldView[] {
+  const fixed: EmitQueryFieldView[] = [
+    {
+      description: "The page to read, starting at 1.",
+      name: "page",
+      schema: "z.coerce.number().optional()",
+      swaggerType: "Number",
+      zodName: "page",
+    },
+    {
+      description: "The page size: 25 by default, 100 at most.",
+      name: "pageSize",
+      schema: "z.coerce.number().optional()",
+      swaggerType: "Number",
+      zodName: "pageSize",
+    },
+    {
+      description: "Text matched, case-insensitively, inside the text fields.",
+      name: "q",
+      schema: "z.string().optional()",
+      swaggerType: "String",
+      zodName: "q",
+    },
+    {
+      description: "Order the page by one field and one direction: <field>:asc or <field>:desc.",
+      name: "sort",
+      schema: `${sortEnumOf(resource.fields)}.optional()`,
+      swaggerType: "String",
+      zodName: "sort",
+    },
+  ];
+
+  const filters = resource.fields.map((field) => {
+    const name = `filter.${field.name}`;
+    return {
+      description: `Keep only the records whose ${field.name} equals this value.`,
+      name,
+      schema: `${filterSchemaOf(field.type)}.optional()`,
+      swaggerType: swaggerTypeOf(field.type),
+      zodName: quotedKey(name),
+    };
+  });
+
+  return [...fixed, ...filters];
+}
+
+function queryDecoratorOf(field: EmitQueryFieldView): string {
+  return `@ApiQuery({ name: "${field.name}", required: false, type: ${field.swaggerType}, description: "${field.description}" })`;
+}
+
+/** The seed literal without its TypeScript quotes, so it can travel in a URL. */
+function plainSeedValueOf(field: ResourceField): string {
+  const literal = seedValueOf(field);
+  return literal.startsWith('"') ? literal.slice(1, -1) : literal;
 }
