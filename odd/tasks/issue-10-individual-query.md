@@ -142,3 +142,16 @@ boundary is the one a reviewer reads it in: the regions and the patcher (471 lin
 the template set, the view, the plan, the emitter, the command, and the documentation.
 Each of the seven was checked out on its own and passed `tsc --noEmit` and its test
 suite before the next one was written.
+
+L13. Finding, fixed before the work unit closed. The independent verifier compiled a
+project with two documents that differ only in `operationId` and `path`: `add endpoint`
+reported success, and the project did not compile, because the controller class and
+the use case were both named from `useCase.name` while the file paths came from
+`operationId`. The two identities are now kept apart - the HTTP surface from the
+operation, the use case from the use case - which is what lets a second route bind a
+domain operation an earlier document already wrote. Two tests pin it, and both failed
+on the previous view. The same read found a task the plan claimed and this branch had
+not done: `.github/workflows/ci.yml` now emits the example endpoint and a second route
+that shares its use case, so the advisory job compiles two endpoints instead of one.
+The proposal line that still promised a validation pipe was corrected: the DTO parses
+the request itself, because the generated `main.ts` wires no pipe.
