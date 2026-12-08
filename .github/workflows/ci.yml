@@ -61,9 +61,11 @@ jobs:
         run: node dist/docs-guard/cli.js --files changed-files.txt --body pr-body.md
 
   # Advisory, not a required status check on purpose. It proves the acceptance of
-  # the init work unit against the real registry: a template that stops compiling
-  # fails here. It stays optional because it needs a network install with no
-  # lockfile to go right, and a registry hiccup must not block every pull request.
+  # the init and endpoint work units against the real registry: a template that
+  # stops compiling fails here, and so does an emitter that registers a second
+  # route into the same module twice. It stays optional because it needs a network
+  # install with no lockfile to go right, and a registry hiccup must not block
+  # every pull request.
   generated-project:
     name: generated-project
     runs-on: ubuntu-24.04
@@ -80,6 +82,17 @@ jobs:
         run: npm run build
       - name: Generate a project into a temporary directory
         run: node dist/cli.js init --name product-api --dir "$RUNNER_TEMP/product-api"
+      - name: Add two endpoints that share one use case
+        run: |
+          node dist/cli.js add endpoint docs/proposals/examples/v1/get-product.endpoint.json --dir "$RUNNER_TEMP/product-api"
+          node --input-type=module -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const document = JSON.parse(readFileSync("docs/proposals/examples/v1/get-product.endpoint.json", "utf8"));
+            document.endpoint.operationId = "getProductDetails";
+            document.endpoint.path = "/products/:uid/details";
+            writeFileSync(`${process.env.RUNNER_TEMP}/details.endpoint.json`, JSON.stringify(document, null, 2) + "\n");
+          '
+          node dist/cli.js add endpoint "$RUNNER_TEMP/details.endpoint.json" --dir "$RUNNER_TEMP/product-api"
       - name: Install and verify the generated project
         working-directory: ${{ runner.temp }}/product-api
         run: |
