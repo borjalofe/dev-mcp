@@ -140,6 +140,10 @@ the status map, then the application module. The application module carries the
 entry that makes the route reachable, so it goes last; a failure before it leaves a
 project that compiles and serves no new route, which the next run finishes.
 
+File and class names follow the operation: one document is one route. The use case
+keeps the name the document gives it, so two routes may bind the same domain
+operation, and the second run reports that file as unchanged.
+
 The use case depends on a `Symbol` token, never on the adapter, so replacing the
 in-memory repository with a database one is one provider line. Requests are
 validated in the DTO with Zod, because the generated `main.ts` deliberately wires

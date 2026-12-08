@@ -53,6 +53,14 @@ status map landed leaves a project that compiles and answers no new route, which
 the next `add endpoint` fixes by finishing the same work. Writing it first would
 leave a project that does not compile.
 
+**Two identities, kept apart.** The HTTP surface takes its files and its class names
+from the operation: the controller, the DTO, the test and the summary. The use case
+takes its file, its class and its input type from the use case the document names,
+because two routes may bind one domain operation and a shared file has to be spelled
+the same way by both. Deriving both from one field is what a first draft did, and it
+wrote two controllers with one class name and one import line that pointed at the
+wrong file - a project that compiled nothing, from a document the loader accepted.
+
 **Three new marker regions, declared in ADR `core.003` as the way to add one:**
 `module-imports` and `module-registrations` inside `src/app.module.ts`, and
 `error-status` inside the object literal of `STATUS_BY_CODE`. The import line and

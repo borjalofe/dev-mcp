@@ -62,7 +62,7 @@ One endpoint adds one module slice, and rewrites only files carrying a generated
 ```text
 src/<module>/<module>.module.ts                  created or patched between markers
 src/<module>/<operation>.controller.ts
-src/<module>/dto/<input>.dto.ts                  zod schema plus a validation pipe
+src/<module>/dto/<input>.dto.ts                  zod schema, parsed in the DTO
 src/<module>/domain/<resource>.entity.ts
 src/<module>/ports/<resource>.repository.ts
 src/<module>/adapters/in-memory-<resource>.repository.ts
