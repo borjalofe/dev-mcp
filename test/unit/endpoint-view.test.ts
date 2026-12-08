@@ -30,6 +30,33 @@ function viewOf(raw: Record<string, unknown>) {
 }
 
 describe("endpoint view", () => {
+  it("names the HTTP surface from the operation and the use case from itself", () => {
+    const raw = draft();
+    raw.endpoint.operationId = "getProductDetails";
+    raw.endpoint.path = "/products/:uid/details";
+
+    const built = viewOf(raw);
+    if (!built.ok) {
+      throw new Error(`the document was refused: ${built.refusal}: ${built.message}`);
+    }
+
+    // The route is one artefact per operation: its file, its class, its parser.
+    expect(built.view).toMatchObject({
+      controllerClass: "GetProductDetailsController",
+      controllerFile: "get-product-details.controller",
+      dtoFile: "get-product-details.dto",
+      parseFunction: "parseGetProductDetailsRequest",
+      summary: "get product details",
+    });
+    // The use case is a domain operation two routes may bind, so it keeps the name
+    // the document gave it, and the DTO imports its input type from that file.
+    expect(built.view).toMatchObject({
+      inputType: "GetProductInput",
+      useCaseClass: "GetProductUseCase",
+      useCaseFile: "get-product.use-case",
+    });
+  });
+
   it("names every file and symbol from the document", () => {
     const built = viewOf(draft());
     if (!built.ok) {

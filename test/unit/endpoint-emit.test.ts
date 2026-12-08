@@ -24,6 +24,18 @@ function example(name?: string): EndpointDocument {
   return loaded.document;
 }
 
+/**
+ * The same resource and the same use case, reached by a second path. Only the
+ * operation changes, which is the case that tells the HTTP surface and the domain
+ * operation apart.
+ */
+function sameUseCaseEndpoint(): EndpointDocument {
+  const raw = draft();
+  raw.endpoint.operationId = "getProductDetails";
+  raw.endpoint.path = "/products/:uid/details";
+  return raw as unknown as EndpointDocument;
+}
+
 /** The same resource, read by a second route: the shape that shares a module. */
 function secondEndpoint(): EndpointDocument {
   const raw = draft();
@@ -181,6 +193,42 @@ describe("add endpoint", () => {
     const projectModule = await readFile(join(dir, "src/app.module.ts"), "utf8");
     expect(projectModule.split("\n").filter((line) => line.includes("import { ProductsModule }")).length).toBe(1);
     expect(projectModule.split("\n").filter((line) => line.trim() === "ProductsModule,").length).toBe(1);
+  });
+
+  it("keeps two routes that share a use case distinct, so the module still compiles", async () => {
+    const dir = await freshProject();
+    await runAddEndpoint(example(), { dir });
+
+    const second = await runAddEndpoint(sameUseCaseEndpoint(), { dir });
+    expect(second).toMatchObject({
+      ok: true,
+      patched: ["src/products/products.module.ts"],
+      written: [
+        "src/products/dto/get-product-details.dto.ts",
+        "src/products/get-product-details.controller.ts",
+        "test/get-product-details.e2e-spec.ts",
+      ],
+    });
+
+    // A second controller with the first one's class name would be a duplicate
+    // identifier, and the registration would dedupe into a route that answers
+    // nothing, so the class follows the operation.
+    const controller = await readFile(join(dir, "src/products/get-product-details.controller.ts"), "utf8");
+    expect(controller).toContain("export class GetProductDetailsController");
+    expect(controller).toContain('import { GetProductUseCase } from "./use-cases/get-product.use-case.js";');
+    expect(controller).toContain('"/products/:uid/details"');
+
+    const dto = await readFile(join(dir, "src/products/dto/get-product-details.dto.ts"), "utf8");
+    expect(dto).toContain('import type { GetProductInput } from "../use-cases/get-product.use-case.js";');
+
+    const module = await readFile(join(dir, "src/products/products.module.ts"), "utf8");
+    const lines = module.split("\n");
+    expect(lines.filter((line) => line.includes("GetProductController,")).length).toBe(1);
+    expect(lines.filter((line) => line.includes("GetProductDetailsController,")).length).toBe(1);
+    expect(lines.filter((line) => line.includes("get-product.controller.js")).length).toBe(1);
+    expect(lines.filter((line) => line.includes("get-product-details.controller.js")).length).toBe(1);
+    expect(lines.filter((line) => line.includes("GetProductUseCase,")).length).toBe(1);
+    expect(lines.filter((line) => line.includes("get-product.use-case.js")).length).toBe(1);
   });
 
   it("refuses a pattern it has no emitter for and writes nothing", async () => {
