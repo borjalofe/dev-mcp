@@ -100,3 +100,33 @@ a line holding two block tags is not standalone, so its newline survives and the
 tail is now three standalone tags, `{{#if hasQueryGrammar}}` then `{{#unless hasQueryGrammar}}` wrapping the body
 branch, so every emitted controller closes its method with the same one-line gap. `npm test` pins it for both the
 read route and the collection route.
+
+## Delivery
+
+| Commit | Holds |
+| --- | --- |
+| `fcce40d` | T1: the grammar in the pack and the example document |
+| `bb4f56a` | T2, T3, T4: the view, the templates, the tests, and the four defects running them found |
+| `c9ade0f` | T5: the generated-project job emits the collection route |
+| `8268001` | T6: README and ADR core.004 |
+
+Slice boundary: 1068 authored changed lines against the ~400-line guidance, so the boundary
+is recorded here and the delivery shape is decided at publication. The slice stays one pull
+request (L2): the commits above stay green one by one, and the parts describe one behaviour -
+a pattern whose surface is derived, with the tests that pin it and the documents that
+announce it. The reviewer decides whether it should have been two, which is what L2 asked
+for instead of guessing.
+
+Evidence at delivery:
+
+- dev-mcp: `tsc` clean, 11 suites / 134 tests, docs-guard exit 0.
+- generated project (`/tmp/ev13-gen.sh`, one init and four documents): `tsc --noEmit` clean,
+  7 suites / 31 tests, build clean, `GENERATED_PROJECT_OK`.
+- RED, observed by mutating the emitted use case so the bounds stopped being refused: the two
+  bounds tests failed with 200 where the story says 400 (2 failed / 7 passed, exit 1), and
+  passed again once the file was restored.
+- Differential check against `ae73307`: a project built from the base with `get-product` and
+  `set-product-active` differs from the same project built from this branch in six files, and
+  every hunk is intended - the errors imports and the split errors files, `PageQuery`,
+  `PageResult` and `page` on the port, and the adapter's `page` with its search, filter and
+  compare helpers. No controller differs, which is how the blank-line defect in L6 was found.
