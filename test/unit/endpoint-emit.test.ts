@@ -276,6 +276,16 @@ describe("add endpoint", () => {
     const module = await readFile(join(dir, "src/products/products.module.ts"), "utf8");
     expect(module.split("\n").filter((line) => line.includes("GetProductController,")).length).toBe(1);
     expect(module.split("\n").filter((line) => line.includes("SetProductActiveController,")).length).toBe(1);
+
+    // The e2e is the only place the pattern's behaviour is stated as data the
+    // generated project can check, so the three claims it makes are pinned here:
+    // the update answers the new value, and the two rejected requests leave the
+    // stored record exactly as the seed wrote it.
+    const e2e = await readFile(join(dir, "test/set-product-active.e2e-spec.ts"), "utf8");
+    expect(e2e).toContain("const update = { active: false };");
+    expect(e2e).toContain("expect(response.body).toEqual({ ...stored, ...update });");
+    expect(e2e.split("toEqual(stored);").length).toBe(3);
+    expect(e2e).toContain("adapter.seed(stored);");
   });
 
   it("refuses a pattern it has no emitter for and writes nothing", async () => {

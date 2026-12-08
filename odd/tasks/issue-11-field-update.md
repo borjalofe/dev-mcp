@@ -139,12 +139,35 @@ and the corrected seed comment that said no route writes. Everything else is
 byte-identical, including the controller's single-line `handle(` signature for a
 route that carries no body.
 
-L10. Commit slice. The branch holds four commits: `55cf302` folds the pending
-one-line proposal correction into this work unit, `01ae4b2` is the emitter, and the
-CI proof and the documents follow in their own commits. The emitter alone is 425
-authored lines and the four commits together are 632, which is past the ~400-line
+L10. Commit slice. The branch holds five commits: `55cf302` folds the pending
+one-line proposal correction into this work unit, `01ae4b2` is the emitter,
+`2c12b96` is the CI proof, `ed10bf3` is the documents, and `30c520b` carries the
+fixes the independent verifier's advisory findings asked for. The emitter alone is
+425 authored lines and the five commits together are 670, which is past the ~400-line
 slice guidance; the delivery shape chosen here is one pull request, because the CI
 job and the documents describe the same behaviour the emitter commit introduces,
 and splitting them would ship a commit whose generated-project proof lives
 elsewhere. A reviewer reading the emitter commit alone sees the whole behaviour
 change; the other three add no code path.
+
+L11. Independent verification (`gentle-ai-verify`, task `mxerqigi-1-ng0z`) over the
+candidate `79299d5...HEAD`: S1-S10 met, no blocker, three advisory findings, and it
+reproduced the generated-project proof and the read-slice differential on its own.
+All three are fixed here:
+
+- The umbrella refusal message had lost the read slice's wording: it said "this
+  pattern takes exactly one path parameter" where the base said "individual-query
+  takes ...". It now names `${useCase.pattern}`, so the read slice's message is word
+  for word what it was.
+- The example document's `E-ACTIVE-VERSION` story promised `VALIDATION_FAILED`, but
+  the generated version guard answers `UNSUPPORTED_API_VERSION`, which is what the
+  e2e asserts. The story was wrong, not the code, and it is corrected.
+- ADR `core.004` carried `Work unit: issue 10` while issue 11 added four decision
+  paragraphs to it. It now credits both.
+
+The verifier's durable probe on the template is taken: the emit test now pins the
+rendered e2e's `const update = ...`, the `{ ...stored, ...update }` assertion and
+both `toEqual(stored)` checks, so a template edit cannot silently drop the
+"unchanged" claim. Its other probe - a contract-semantics test for the "resource or
+nothing" rule - is covered at the view level by "refuses a field-update answering
+with a collection".

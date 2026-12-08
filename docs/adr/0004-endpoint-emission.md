@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
-- Work unit: issue 10
+- Work unit: issues 10 and 11
 
 ## Context
 

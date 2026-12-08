@@ -88,7 +88,7 @@
             {
               "given": "A valid body and no X-API-Version header.",
               "when": "PATCH /products/:uid/active is called.",
-              "then": "HTTP 400 with error code VALIDATION_FAILED and no data change."
+              "then": "HTTP 400 with error code UNSUPPORTED_API_VERSION and no data change."
             }
           ]
         }

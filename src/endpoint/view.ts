@@ -349,7 +349,7 @@ export function buildView(document: EndpointDocument): EmitViewResult {
   const pathBindings = endpoint.request.filter((binding) => binding.source === "path");
   if (pathBindings.length !== 1 || pathBindings[0]!.name !== resource.identifier) {
     return {
-      message: `this pattern takes exactly one path parameter named ${resource.identifier}; this document declares ${pathBindings.map((binding) => binding.name).join(", ") || "none"}`,
+      message: `${useCase.pattern} takes exactly one path parameter named ${resource.identifier}; this document declares ${pathBindings.map((binding) => binding.name).join(", ") || "none"}`,
       ok: false,
       refusal: "path-identifier-mismatch",
     };
