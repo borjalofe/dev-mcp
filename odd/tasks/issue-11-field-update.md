@@ -139,11 +139,12 @@ and the corrected seed comment that said no route writes. Everything else is
 byte-identical, including the controller's single-line `handle(` signature for a
 route that carries no body.
 
-L10. Commit slice. The branch holds five commits: `55cf302` folds the pending
+L10. Commit slice. The branch holds six commits: `55cf302` folds the pending
 one-line proposal correction into this work unit, `01ae4b2` is the emitter,
-`2c12b96` is the CI proof, `ed10bf3` is the documents, and `30c520b` carries the
-fixes the independent verifier's advisory findings asked for. The emitter alone is
-425 authored lines and the five commits together are 670, which is past the ~400-line
+`2c12b96` is the CI proof, `ed10bf3` is the documents, `409e481` carries the fixes
+the independent verifier's advisory findings asked for, and the last one records the
+native review outcome. The emitter alone is 425 authored lines and the six commits
+together are 688, which is past the ~400-line
 slice guidance; the delivery shape chosen here is one pull request, because the CI
 job and the documents describe the same behaviour the emitter commit introduces,
 and splitting them would ship a commit whose generated-project proof lives
@@ -171,3 +172,19 @@ both `toEqual(stored)` checks, so a template edit cannot silently drop the
 "unchanged" claim. Its other probe - a contract-semantics test for the "resource or
 nothing" rule - is covered at the view level by "refuses a field-update answering
 with a collection".
+
+L12. Native review of this candidate could not conclude. Lineage
+`review-625c3761b2a5cd37` (tier high, 789 changed lines, base `79299d5`) ran assess,
+inspect, START and the bound group forecast, and then the `review-reliability`
+reviewer (`nan/glm5.3-flash`) exhausted its 46,173-token output budget on reasoning
+(186,560 characters of thinking, `stopReason: length`) and emitted no verdict. No
+lens result was admitted (`prepared_reviewers: 0`, `submitted_reviewers: 0`), so
+nothing was evaluated and nothing was rejected. Fresh STATUS reoffered the same
+three slots; per the human's explicit decision the lineage was abandoned as
+`operator_disposition` by `borjalofe` at `2026-12-08T14:48:56Z`, quarantined to
+`.../quarantine/review-625c3761b2a5cd37-1651218903`, with
+`discarded_work: {captured_lens_results: [], findings_present: false}`.
+
+The review is recorded as **not concluded**, never as approved. The evidence behind
+this pull request is the independent verifier's S1-S10 verdict and the CI jobs;
+no reviewer verdict exists for it.
