@@ -1,6 +1,6 @@
 # v1 endpoint pack for REST APIs
 
-Status: proposal; the contract loader and its semantic checks are implemented (issue 7), the project generator is implemented (issue 8), marker patching is implemented (issue 9), and the `individual-query` emitter is implemented (issue 10). `collection-query`, `resource-create` and `field-update` are not. This document narrows the scope of `mvp-generation-contract.md`; it does not replace it. The 17 sections stay as the v2 reference, and the v1 format is declared compatible with its vocabulary so a v1 document migrates without a rewrite.
+Status: proposal; the contract loader and its semantic checks are implemented (issue 7), the project generator is implemented (issue 8), marker patching is implemented (issue 9), the `individual-query` emitter is implemented (issue 10), and the `field-update` emitter is implemented (issue 11). `collection-query` and `resource-create` are not. This document narrows the scope of `mvp-generation-contract.md`; it does not replace it. The 17 sections stay as the v2 reference, and the v1 format is declared compatible with its vocabulary so a v1 document migrates without a rewrite.
 
 Labels: **AGREED** is a human decision. **PROPOSED** is a reviewable technical choice. **PENDING** is unfinished work with a named gap.
 
@@ -74,6 +74,8 @@ test/<operation>.e2e-spec.ts
 **DECIDED, and the riskiest part of v1:** module patching is marker-based, not AST-based. Generated modules carry `// dev-mcp:providers:start` and `// dev-mcp:providers:end`; the generator inserts only there and aborts with the exact expected markers when they are absent. An AST rewrite would silently reformat a file the human owns. Implemented in issue 9 and recorded in `docs/adr/0003-marker-based-module-patching.md`, together with the generated header that marks a file as one this tool wrote.
 
 **DECIDED in issue 10:** emitting one endpoint patches three files the project already owns, not one. The endpoint's own module file gains its controller and provider entries, `src/common/errors/error-status.ts` gains the code-to-status pairs the document declares (a code the map already holds gets no second entry, because a duplicate key in one object literal does not compile), and `src/app.module.ts` gains the module import and its registration. The route is served only when all three landed, so they are applied in that order, the project module last. Recorded in `docs/adr/0004-endpoint-emission.md`.
+
+**DECIDED in issue 11:** the nine files above are not one pattern's files. Five of them belong to the resource and are rendered identically by every pattern, so the second endpoint on a resource finds them unchanged instead of colliding under its own name. A pattern decides two of them - the use case and the e2e test - and those live in `templates/endpoint/<pattern>/`. The DTO and the controller are one template each and read the pattern from the view: `field-update` answers `PATCH` with a body, and the body is validated with the type the document declares rather than the text carrier a path uses. The port gains `save` beside `findBy<Identifier>`, because an update writes through the port and never through the adapter.
 
 OpenAPI is served at runtime from the decorators. No static document is written, so it cannot drift from the code.
 

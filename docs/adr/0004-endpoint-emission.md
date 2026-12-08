@@ -78,6 +78,32 @@ absent means create, identical means leave alone, different means `file-conflict
 A different file under a generated name belongs to a different endpoint, and it is
 not this run's to overwrite.
 
+**A pattern owns the files it decides, and only those.** `templates/endpoint/` is
+split by who varies: `shared/` holds the files one resource needs once (entity,
+port, adapter, errors, module), `dto.ts.hbs` and `controller.ts.hbs` sit at the root
+because one template reads the pattern from the view, and `individual-query/` and
+`field-update/` hold the two files a pattern actually decides - the use case and the
+e2e test. `planEndpointFiles` writes `${view.pattern}/use-case.ts.hbs` and
+`${view.pattern}/e2e.ts.hbs`, so a third pattern is a directory plus a view branch,
+and the files a second endpoint of the same resource shares stay byte-identical
+instead of drifting into a `file-conflict`.
+
+**The port carries the write from the first pattern that needs one.** A
+`field-update` use case reads the record, merges the declared fields and writes it
+back through `save`, which the port declares and the in-memory adapter implements
+as an upsert keyed by the record's own identifier. The alternative - mutating the
+object the adapter handed out - would work for this adapter and break the moment
+the port is swapped, which is the whole point of the port. `save` lands in the
+shared port template, so the read endpoint of the same resource gains it too and
+reports the file as unchanged only because both runs render it identically.
+
+**A field-update DTO parses the whole request, not the body alone.** The controller
+hands the parser `{...params, ...body}`, and the schema validates both carriers in
+one place: the path value arrives as text and is coerced, the body value keeps the
+type the document declares (`z.boolean()` for a boolean, not the string carrier the
+query path uses). One parse function, one error, one shape - the body is not a
+second request pipeline.
+
 ## Alternatives rejected
 
 - **Triple-stash `{{{value}}}` in every template.** It works and it is invisible
