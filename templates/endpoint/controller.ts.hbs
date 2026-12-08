@@ -26,7 +26,14 @@ export class {{controllerClass}} {
   @ApiOperation({ operationId: "{{operation}}", summary: "{{summary}}" })
   @ApiParam({ name: "{{identifier}}", type: String })
 {{#each responseDecorators}}  {{this}}
-{{/each}}  async handle(@Param() params: Record<string, string>): Promise<{{returnType}}> {
+{{/each}}  async handle({{#if acceptsBody}}
+    @Param() params: Record<string, string>,
+    @Body() body: Record<string, unknown>,
+  {{else}}@Param() params: Record<string, string>{{/if}}): Promise<{{returnType}}> {
+{{#if acceptsBody}}
+    return this.useCase.execute({{parseFunction}}({ ...params, ...body }));
+{{else}}
     return this.useCase.execute({{parseFunction}}(params));
+{{/if}}
   }
 }

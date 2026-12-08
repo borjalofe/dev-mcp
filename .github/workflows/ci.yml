@@ -82,7 +82,7 @@ jobs:
         run: npm run build
       - name: Generate a project into a temporary directory
         run: node dist/cli.js init --name product-api --dir "$RUNNER_TEMP/product-api"
-      - name: Add two endpoints that share one use case
+      - name: Add two read routes and one update route
         run: |
           node dist/cli.js add endpoint docs/proposals/examples/v1/get-product.endpoint.json --dir "$RUNNER_TEMP/product-api"
           node --input-type=module -e '
@@ -93,6 +93,7 @@ jobs:
             writeFileSync(`${process.env.RUNNER_TEMP}/details.endpoint.json`, JSON.stringify(document, null, 2) + "\n");
           '
           node dist/cli.js add endpoint "$RUNNER_TEMP/details.endpoint.json" --dir "$RUNNER_TEMP/product-api"
+          node dist/cli.js add endpoint docs/proposals/examples/v1/set-product-active.endpoint.json --dir "$RUNNER_TEMP/product-api"
       - name: Install and verify the generated project
         working-directory: ${{ runner.temp }}/product-api
         run: |

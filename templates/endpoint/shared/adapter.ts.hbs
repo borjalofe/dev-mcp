@@ -16,7 +16,16 @@ export class {{adapterClass}} implements {{portClass}} {
     return this.#records.get({{identifier}});
   }
 
-  /** Seeds one record. The e2e test uses it; no route writes to this adapter. */
+  /**
+   * Writes one record back. The key is the record's own identifier, so a save is
+   * an upsert and a use case never has to say which one it meant.
+   */
+  async save(record: {{resourceClass}}): Promise<{{resourceClass}}> {
+    this.#records.set(record.{{identifier}}, record);
+    return record;
+  }
+
+  /** Seeds one record. The e2e test uses it to start from known data. */
   seed(record: {{resourceClass}}): void {
     this.#records.set(record.{{identifier}}, record);
   }

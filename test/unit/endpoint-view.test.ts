@@ -136,20 +136,74 @@ describe("endpoint view", () => {
   });
 
   it("refuses a pattern it has no emitter for, naming the pattern", () => {
-    const built = viewOf(draft("set-product-active.endpoint.json"));
+    const raw = draft();
+    raw.endpoint.useCase.pattern = "collection-query";
 
-    expect(built).toEqual({
+    expect(viewOf(raw)).toEqual({
       ok: false,
       refusal: "unsupported-pattern",
-      message: expect.stringContaining("field-update"),
+      message: expect.stringContaining("collection-query"),
     });
   });
 
-  it("refuses a route that carries a body", () => {
+  it("refuses a read route that carries a body", () => {
     const raw = draft();
     raw.endpoint.request = [{ source: "body", name: "uid", target: "uid" }];
 
     expect(viewOf(raw)).toMatchObject({ ok: false, refusal: "unsupported-binding" });
+  });
+
+  it("emits a field-update route whose body carries the fields to change", () => {
+    const built = viewOf(draft("set-product-active.endpoint.json"));
+    if (!built.ok) {
+      throw new Error(`the document was refused: ${built.refusal}: ${built.message}`);
+    }
+
+    expect(built.view).toMatchObject({
+      acceptsBody: true,
+      // The e2e writes a value the seed cannot already hold, or an update that
+      // changed nothing would pass the test.
+      bodySample: "{ active: false }",
+      dtoRawType: "Record<string, unknown>",
+      method: "PATCH",
+      methodDecorator: "Patch",
+      methodLower: "patch",
+      nestImports: "Controller, Patch, Param, Body",
+      pattern: "field-update",
+      returnType: "Product",
+      returnsResource: true,
+      updateAssignments: ["active: input.active,"],
+    });
+
+    // A path value arrives as text and is coerced; a body value keeps its type.
+    expect(built.view.zodFields).toEqual([
+      { name: "uid", schema: "z.uuid()" },
+      { name: "active", schema: "z.boolean()" },
+    ]);
+  });
+
+  it("refuses a field-update that declares nothing to change", () => {
+    const raw = draft("set-product-active.endpoint.json");
+    raw.endpoint.request = [{ source: "path", name: "uid", target: "uid" }];
+
+    expect(viewOf(raw)).toMatchObject({ ok: false, refusal: "unsupported-binding" });
+  });
+
+  it("refuses a field-update that answers with a collection", () => {
+    const raw = draft("set-product-active.endpoint.json");
+    raw.endpoint.useCase.output = { kind: "resource", cardinality: "many" };
+
+    expect(viewOf(raw)).toMatchObject({ ok: false, refusal: "unsupported-output" });
+  });
+
+  it("answers with no body when a field-update declares no output", () => {
+    const raw = draft("set-product-active.endpoint.json");
+    raw.endpoint.useCase.output = { kind: "none" };
+
+    expect(viewOf(raw)).toMatchObject({
+      ok: true,
+      view: { returnType: "void", returnsResource: false },
+    });
   });
 
   it("refuses a path whose parameter is not the identifier", () => {

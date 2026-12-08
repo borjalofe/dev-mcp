@@ -5,8 +5,9 @@ A Model Context Protocol server that generates REST endpoints for NestJS project
 ## Status
 
 **Nothing is published.** Two commands exist: `dev-mcp init` generates the project
-skeleton, and `dev-mcp add endpoint` emits one `individual-query` endpoint into a
-project `init` created.
+skeleton, and `dev-mcp add endpoint` emits one endpoint into a project `init`
+created. Two of the four patterns have an emitter: `individual-query` and
+`field-update`.
 
 This repository contains the package manifest with the pinned dependency matrix, the
 strict TypeScript configuration, the test harness, the CI gate, the endpoint
@@ -112,8 +113,8 @@ question an author asks first, which files this document would produce, and writ
 nothing either. An unreadable path exits `2`; a document that fails the gate exits
 `1`.
 
-For one `individual-query` endpoint on the `product` resource, the run creates
-nine files:
+For one endpoint on the `product` resource, whichever of the two emitted patterns
+the document names, the run creates nine files:
 
 ```text
 src/products/domain/product.entity.ts
@@ -144,11 +145,22 @@ File and class names follow the operation: one document is one route. The use ca
 keeps the name the document gives it, so two routes may bind the same domain
 operation, and the second run reports that file as unchanged.
 
+The pattern decides two of those nine files: the use case and the e2e test. The
+entity, the port, the adapter, the errors file and the module belong to the
+resource, so a second endpoint on the same resource renders them identically and
+finds them unchanged. The DTO and the controller are one template each and read the
+pattern from the view: a `field-update` adds `@Patch` and `@Body` and validates the
+body with the type the document declares, while a read route validates the text a
+path carries.
+
 The use case depends on a `Symbol` token, never on the adapter, so replacing the
-in-memory repository with a database one is one provider line. Requests are
+in-memory repository with a database one is one provider line. The port carries
+`save` beside `findBy<Identifier>` as soon as an update needs to write, so the use
+case never reaches into the adapter to change a record in place. Requests are
 validated in the DTO with Zod, because the generated `main.ts` deliberately wires
 no validation pipe. [ADR `core.004`](docs/adr/0004-endpoint-emission.md) records the
-rendering decision, the three regions and why the module goes last.
+rendering decision, the three regions, the template split by pattern and why the
+module goes last.
 
 Refusals, all of them before any write:
 
@@ -158,7 +170,7 @@ Refusals, all of them before any write:
 | `not-generated` | a file the run would patch carries no generated header |
 | `markers-missing` | a region's markers are absent; the message names the exact ones |
 | `file-conflict` | a file with a planned name exists and is not the file this document would produce |
-| `unsupported-pattern` | the document asks for a pattern this version does not emit |
+| `unsupported-pattern` | the document asks for a pattern this version does not emit (`collection-query`, `resource-create`) |
 | `unsupported-version` | the document's `supportedVersions` is not the one the project serves |
 | `version-header-mismatch` | the project's version header is not the one the document declares |
 | `module-not-found` | the module file the run would patch is gone |
