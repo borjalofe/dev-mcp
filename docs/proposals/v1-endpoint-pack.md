@@ -35,7 +35,7 @@ npx @borjalofe/dev-mcp init --name product-api [--dir .] [--version-header X-API
 npx @borjalofe/dev-mcp add endpoint <document.json> [--print] [--dir .]
 ```
 
-`--print` renders the resolved file list and every path it would write or modify, and writes nothing. `add endpoint` refuses a destination that is not a v1 project, and refuses to overwrite a file it did not generate. Neither command runs a network request.
+`--print` resolves the plan a real run would carry out and reports it in the run's own verbs: the files it would write, the files it would patch with the lines each patch would insert, and the files that already match. It applies the same refusals, so a destination that is not a v1 project, a module this tool did not write, or a file another endpoint owns is refused by `--print` exactly as by the run. It writes nothing. `add endpoint` itself refuses a destination that is not a v1 project, and refuses to overwrite a file it did not generate. Neither command runs a network request.
 
 ## 4. Generated project (`init`)
 
