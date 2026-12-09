@@ -48,8 +48,8 @@ Specification: issue #12 (`[UPDATE] 7. resource-create emitter`) plus the decisi
 
 **L4.** Verification and delivery evidence are appended at the `T6` delivery record.
 
-**L5.** Slice boundary. The slice is 778 changed lines in 12 files across four
-commits, past the ~400-line guidance. It stays one pull request: a create route is
+**L5.** Slice boundary. The slice is 807 added and 27 removed lines in 12 files
+across six commits, past the ~400-line guidance. It stays one pull request: a create route is
 one behavior, and splitting the view from its templates from its tests would land a
 pull request whose new refusal codes nothing exercises. The boundary is recorded
 here, as the guidance asks, and the delivery shape is chosen at publication.
