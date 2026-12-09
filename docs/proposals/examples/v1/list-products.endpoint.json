@@ -1,0 +1,127 @@
+{
+  "schemaVersion": "0.1.0",
+  "kind": "endpoint",
+  "project": {
+    "name": "product-api",
+    "packageName": "product-api",
+    "api": {
+      "versionHeader": "X-API-Version",
+      "supportedVersions": ["1"],
+      "representation": "rest",
+      "missingVersionStatus": 400
+    }
+  },
+  "endpoint": {
+    "operationId": "listProducts",
+    "module": "products",
+    "method": "GET",
+    "path": "/products",
+    "resource": {
+      "name": "product",
+      "pluralName": "products",
+      "identifier": "uid",
+      "fields": [
+        {"name": "uid", "type": "uuid", "required": true, "generated": true, "readonly": true},
+        {"name": "sku", "type": "string", "required": true, "unique": true},
+        {"name": "name", "type": "string", "required": true},
+        {"name": "active", "type": "boolean", "required": true},
+        {"name": "createdAt", "type": "date", "required": true, "generated": true, "readonly": true}
+      ]
+    },
+    "useCase": {
+      "name": "listProducts",
+      "pattern": "collection-query",
+      "input": [],
+      "output": {"kind": "resource", "cardinality": "many"},
+      "errors": [
+        {"code": "VALIDATION_FAILED", "status": 400}
+      ]
+    },
+    "request": [],
+    "responses": [
+      {"status": 200, "body": "collection"},
+      {"status": 400, "body": "none", "error": "VALIDATION_FAILED"}
+    ]
+  },
+  "stories": [
+    {
+      "id": "E-PRODUCTS",
+      "title": "Read one page of products over REST",
+      "acceptanceCriteria": [
+        {
+          "id": "E-PRODUCTS-PAGE",
+          "statement": "A request with no query reads the first page of 25, and a request with page and pageSize reads the page it asked for.",
+          "testLevels": ["unit", "e2e"],
+          "examples": [
+            {
+              "given": "Three stored products and a supported X-API-Version.",
+              "when": "GET /products is called with no query.",
+              "then": "HTTP 200, the container holds all three items, and pagination reports page 1, pageSize 25, total 3 and totalPages 1."
+            },
+            {
+              "given": "Three stored products and a supported X-API-Version.",
+              "when": "GET /products is called with page 2 and pageSize 2.",
+              "then": "HTTP 200, one item is returned, and pagination reports page 2, pageSize 2, total 3 and totalPages 2."
+            }
+          ]
+        },
+        {
+          "id": "E-PRODUCTS-BOUNDS",
+          "statement": "A page or size outside its bounds is refused with 400 and no stored record changes.",
+          "testLevels": ["unit", "e2e"],
+          "examples": [
+            {
+              "given": "Three stored products and a supported X-API-Version.",
+              "when": "GET /products is called with page 0.",
+              "then": "HTTP 400 with error code VALIDATION_FAILED, and the three stored products still read back unchanged."
+            },
+            {
+              "given": "Three stored products and a supported X-API-Version.",
+              "when": "GET /products is called with pageSize 101.",
+              "then": "HTTP 400 with error code VALIDATION_FAILED, and the three stored products still read back unchanged."
+            }
+          ]
+        },
+        {
+          "id": "E-PRODUCTS-GRAMMAR",
+          "statement": "Search, order and filter narrow the page, and a sort the grammar does not accept is refused.",
+          "testLevels": ["e2e"],
+          "examples": [
+            {
+              "given": "Three stored products whose names differ.",
+              "when": "GET /products is called with q naming a substring of one product's name.",
+              "then": "HTTP 200 with only the matching item, and pagination total 1."
+            },
+            {
+              "given": "Three stored products whose names differ.",
+              "when": "GET /products is called with sort set to the name field and the desc direction.",
+              "then": "HTTP 200 with the items in descending name order."
+            },
+            {
+              "given": "Three stored products, one of them active.",
+              "when": "GET /products is called with the active field filtered to true.",
+              "then": "HTTP 200 with only the active item."
+            },
+            {
+              "given": "Three stored products and a supported X-API-Version.",
+              "when": "GET /products is called with a sort naming a field the resource does not declare.",
+              "then": "HTTP 400 with error code VALIDATION_FAILED."
+            }
+          ]
+        },
+        {
+          "id": "E-PRODUCTS-VERSION",
+          "statement": "The version header is mandatory for this route.",
+          "testLevels": ["e2e"],
+          "examples": [
+            {
+              "given": "Three stored products and no X-API-Version header.",
+              "when": "GET /products is called.",
+              "then": "HTTP 400 with error code UNSUPPORTED_API_VERSION, and the three stored products still read back unchanged."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,10 @@
 import { Injectable } from "@nestjs/common";
 
 import type { {{resourceClass}} } from "../domain/{{entityFile}}.js";
-import type { {{portClass}} } from "../ports/{{portFile}}.js";
+import type { PageQuery, PageResult, {{portClass}} } from "../ports/{{portFile}}.js";
+
+/** The fields a case-insensitive search looks into: the ones that carry text. */
+const SEARCHABLE_FIELDS: readonly (keyof {{resourceClass}})[] = [{{searchableFields}}];
 
 /**
  * Keeps {{pluralName}} in memory for the life of the process. Nothing is written
@@ -25,8 +28,70 @@ export class {{adapterClass}} implements {{portClass}} {
     return record;
   }
 
+  /**
+   * Finds one page. Search, filter, order and slicing happen here rather than in
+   * the use case, so a database adapter replaces this method and the use case
+   * never learns the difference.
+   */
+  async page(query: PageQuery): Promise<PageResult<{{resourceClass}}>> {
+    const matched = [...this.#records.values()].filter(
+      (record) => matches{{resourceClass}}Search(record, query.q) && matches{{resourceClass}}Filter(record, query.filter),
+    );
+    const sort = query.sort;
+    const ordered =
+      sort === undefined
+        ? matched
+        : [...matched].sort((left, right) => compare{{resourceClass}}(left, right, sort));
+
+    const start = (query.page - 1) * query.pageSize;
+
+    return { items: ordered.slice(start, start + query.pageSize), total: ordered.length };
+  }
+
   /** Seeds one record. The e2e test uses it to start from known data. */
   seed(record: {{resourceClass}}): void {
     this.#records.set(record.{{identifier}}, record);
   }
+}
+
+/**
+ * One field by name.
+ *
+ * The entity is an interface, so a field the query names at runtime is reached
+ * through one cast instead of a cast at every lookup.
+ */
+function fieldOf(record: {{resourceClass}}, name: string): unknown {
+  return (record as unknown as Record<string, unknown>)[name];
+}
+
+function matches{{resourceClass}}Search(record: {{resourceClass}}, q: string | undefined): boolean {
+  if (q === undefined) {
+    return true;
+  }
+  const needle = q.toLowerCase();
+  return SEARCHABLE_FIELDS.some((field) => String(record[field]).toLowerCase().includes(needle));
+}
+
+function matches{{resourceClass}}Filter(
+  record: {{resourceClass}},
+  filter: Readonly<Record<string, string | number | boolean | undefined>>,
+): boolean {
+  const fields = Object.entries(filter).filter(([, value]) => value !== undefined);
+  return fields.every(([field, value]) => String(fieldOf(record, field)) === String(value));
+}
+
+function compare{{resourceClass}}(left: {{resourceClass}}, right: {{resourceClass}}, sort: string): number {
+  const [field, direction] = sort.split(":");
+  const order = compareValues(fieldOf(left, field ?? ""), fieldOf(right, field ?? ""));
+  return direction === "desc" ? -order : order;
+}
+
+function compareValues(left: unknown, right: unknown): number {
+  if (typeof left === "number" && typeof right === "number") {
+    return left - right;
+  }
+  if (typeof left === "boolean" && typeof right === "boolean") {
+    return Number(left) - Number(right);
+  }
+  return String(left).localeCompare(String(right));
 }

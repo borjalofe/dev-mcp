@@ -3,7 +3,8 @@ import { {{nestImports}} } from "@nestjs/common";
 import { {{swaggerImports}} } from "@nestjs/swagger";
 
 import { {{parseFunction}} } from "./dto/{{dtoFile}}.js";
-import type { {{resourceClass}} } from "./domain/{{entityFile}}.js";
+{{#if returnsCollection}}import type { Container } from "../common/http/container.js";
+{{/if}}import type { {{resourceClass}} } from "./domain/{{entityFile}}.js";
 import { {{useCaseClass}} } from "./use-cases/{{useCaseFile}}.js";
 
 /**
@@ -24,16 +25,24 @@ export class {{controllerClass}} {
 
   @{{methodDecorator}}("{{pathTemplate}}")
   @ApiOperation({ operationId: "{{operation}}", summary: "{{summary}}" })
-  @ApiParam({ name: "{{identifier}}", type: String })
-{{#each responseDecorators}}  {{this}}
-{{/each}}  async handle({{#if acceptsBody}}
+{{#unless hasQueryGrammar}}  @ApiParam({ name: "{{identifier}}", type: String })
+{{/unless}}{{#each queryDecorators}}  {{this}}
+{{/each}}{{#each responseDecorators}}  {{this}}
+{{/each}}  async handle({{#if hasQueryGrammar}}
+    @Query() query: Record<string, string | undefined>,
+  {{else}}{{#if acceptsBody}}
     @Param() params: Record<string, string>,
     @Body() body: Record<string, unknown>,
-  {{else}}@Param() params: Record<string, string>{{/if}}): Promise<{{returnType}}> {
+  {{else}}@Param() params: Record<string, string>{{/if}}{{/if}}): Promise<{{returnType}}> {
+{{#if hasQueryGrammar}}
+    return this.useCase.execute({{parseFunction}}(query));
+{{/if}}
+{{#unless hasQueryGrammar}}
 {{#if acceptsBody}}
     return this.useCase.execute({{parseFunction}}({ ...params, ...body }));
 {{else}}
     return this.useCase.execute({{parseFunction}}(params));
 {{/if}}
+{{/unless}}
   }
 }

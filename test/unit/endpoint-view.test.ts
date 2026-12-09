@@ -69,7 +69,7 @@ describe("endpoint view", () => {
       controllerFile: "get-product.controller",
       dtoFile: "get-product.dto",
       entityFile: "product.entity",
-      errorsFile: "product.errors",
+      errorsFile: "get-product.errors",
       identifierClass: "Uid",
       moduleClass: "ProductsModule",
       moduleName: "products",
@@ -137,13 +137,78 @@ describe("endpoint view", () => {
 
   it("refuses a pattern it has no emitter for, naming the pattern", () => {
     const raw = draft();
-    raw.endpoint.useCase.pattern = "collection-query";
+    raw.endpoint.useCase.pattern = "resource-create";
 
     expect(viewOf(raw)).toEqual({
       ok: false,
       refusal: "unsupported-pattern",
-      message: expect.stringContaining("collection-query"),
+      message: expect.stringContaining("resource-create"),
     });
+  });
+
+  it("emits a collection route whose query surface comes from the pattern and the fields", () => {
+    const built = viewOf(draft("list-products.endpoint.json"));
+    if (!built.ok) {
+      throw new Error(`the document was refused: ${built.refusal}: ${built.message}`);
+    }
+
+    expect(built.view.pattern).toBe("collection-query");
+    expect(built.view.returnsCollection).toBe(true);
+    expect(built.view.returnType).toBe("Container<Product>");
+    // The route takes the query and no path parameter, so neither the import nor
+    // the decorators keep the ones a read route needs.
+    expect(built.view.nestImports).toBe("Controller, Get, Query");
+    expect(built.view.swaggerImports).toContain("ApiQuery");
+    expect(built.view.swaggerImports).not.toContain("ApiParam");
+    // Every declared field is one filter and two sort directions, and nothing else
+    // is: a document may not add a parameter the pattern does not accept.
+    expect(built.view.filterFields).toEqual(["uid", "sku", "name", "active", "createdAt"]);
+    expect(built.view.zodFields.map((field) => field.name)).toEqual([
+      "page",
+      "pageSize",
+      "q",
+      "sort",
+      '"filter.uid"',
+      '"filter.sku"',
+      '"filter.name"',
+      '"filter.active"',
+      '"filter.createdAt"',
+    ]);
+    expect(built.view.zodFields.find((field) => field.name === "sort")?.schema).toContain('"sku:desc"');
+    expect(built.view.queryDecorators).toHaveLength(9);
+    // Search looks into the text fields only, and the seed identifier travels
+    // unquoted because a query string is not TypeScript.
+    expect(built.view.searchableFields).toBe('"sku", "name"');
+    expect(built.view.sortField).toBe("sku");
+    expect(built.view.filterSeedText).toBe("6f1b6b1e-9a1e-4b1e-8a1b-000000000001");
+  });
+
+  it("refuses a collection route that declares a path parameter", () => {
+    const raw = draft("list-products.endpoint.json");
+    raw.endpoint.request = [{ source: "path", name: "uid", target: "uid" }];
+
+    expect(viewOf(raw)).toMatchObject({ ok: false, refusal: "path-identifier-mismatch" });
+  });
+
+  it("refuses a collection route that declares its own query binding", () => {
+    const raw = draft("list-products.endpoint.json");
+    raw.endpoint.request = [{ source: "query", name: "q", target: "q" }];
+
+    expect(viewOf(raw)).toMatchObject({ ok: false, refusal: "unsupported-binding" });
+  });
+
+  it("refuses a collection route that declares a 404 it can never answer", () => {
+    const raw = draft("list-products.endpoint.json");
+    raw.endpoint.useCase.errors.push({ code: "PRODUCT_NOT_FOUND", status: 404 });
+
+    expect(viewOf(raw)).toMatchObject({ ok: false, refusal: "unexpected-not-found-error" });
+  });
+
+  it("refuses a collection route that returns one resource", () => {
+    const raw = draft("list-products.endpoint.json");
+    raw.endpoint.useCase.output = { kind: "resource", cardinality: "one" };
+
+    expect(viewOf(raw)).toMatchObject({ ok: false, refusal: "unsupported-output" });
   });
 
   it("refuses a read route that carries a body", () => {

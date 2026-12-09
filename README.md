@@ -6,8 +6,8 @@ A Model Context Protocol server that generates REST endpoints for NestJS project
 
 **Nothing is published.** Two commands exist: `dev-mcp init` generates the project
 skeleton, and `dev-mcp add endpoint` emits one endpoint into a project `init`
-created. Two of the four patterns have an emitter: `individual-query` and
-`field-update`.
+created. Three of the four patterns have an emitter: `individual-query`,
+`collection-query` and `field-update`; `resource-create` does not.
 
 This repository contains the package manifest with the pinned dependency matrix, the
 strict TypeScript configuration, the test harness, the CI gate, the endpoint
@@ -113,17 +113,17 @@ question an author asks first, which files this document would produce, and writ
 nothing either. An unreadable path exits `2`; a document that fails the gate exits
 `1`.
 
-For one endpoint on the `product` resource, whichever of the two emitted patterns
-the document names, the run creates nine files:
+For one endpoint on the `product` resource, whichever emitted pattern the document
+names, the run creates nine files:
 
 ```text
 src/products/domain/product.entity.ts
 src/products/ports/product.repository.ts
 src/products/adapters/in-memory-product.repository.ts
-src/products/product.errors.ts
 src/products/dto/get-product.dto.ts
 src/products/use-cases/get-product.use-case.ts
 src/products/get-product.controller.ts
+src/products/get-product.errors.ts
 src/products/products.module.ts
 test/get-product.e2e-spec.ts
 ```
@@ -146,17 +146,31 @@ keeps the name the document gives it, so two routes may bind the same domain
 operation, and the second run reports that file as unchanged.
 
 The pattern decides two of those nine files: the use case and the e2e test. The
-entity, the port, the adapter, the errors file and the module belong to the
-resource, so a second endpoint on the same resource renders them identically and
-finds them unchanged. The DTO and the controller are one template each and read the
-pattern from the view: a `field-update` adds `@Patch` and `@Body` and validates the
-body with the type the document declares, while a read route validates the text a
-path carries.
+entity, the port, the adapter and the module belong to the resource, and the errors
+file belongs to the use case, so a second endpoint on the same resource renders the
+resource files identically and finds them unchanged, while two routes that bind the
+same use case share one errors file. The DTO and the controller are one template
+each and read the pattern from the view: a `field-update` adds `@Patch` and `@Body`
+and validates the body with the type the document declares, a read route validates
+the text a path carries, and a `collection-query` reads `@Query` and answers a
+container.
+
+The query surface is the pattern's, not the document's. A collection accepts `page`,
+`pageSize`, `q`, `sort` and one `filter.<field>` per field the resource declares,
+all of them optional and all of them derived, so two documents for one resource
+cannot disagree about what its collection route takes. The route declares no path
+parameter and no 404, because a collection has no single record to miss, and a
+document that declares either is refused by name. The bounds are refused rather
+than clamped, and the search, filter, order and slice happen inside the adapter's
+`page` method, so a database adapter replaces one method and the use case does not
+change.
 
 The use case depends on a `Symbol` token, never on the adapter, so replacing the
 in-memory repository with a database one is one provider line. The port carries
-`save` beside `findBy<Identifier>` as soon as an update needs to write, so the use
-case never reaches into the adapter to change a record in place. Requests are
+`save` beside `findBy<Identifier>` as soon as an update needs to write, and
+`page(query: PageQuery)` as soon as a collection needs to search, filter, order and
+slice, so the use case never reaches into the adapter either to change a record in
+place or to walk the whole table. Requests are
 validated in the DTO with Zod, because the generated `main.ts` deliberately wires
 no validation pipe. [ADR `core.004`](docs/adr/0004-endpoint-emission.md) records the
 rendering decision, the three regions, the template split by pattern and why the
@@ -170,13 +184,13 @@ Refusals, all of them before any write:
 | `not-generated` | a file the run would patch carries no generated header |
 | `markers-missing` | a region's markers are absent; the message names the exact ones |
 | `file-conflict` | a file with a planned name exists and is not the file this document would produce |
-| `unsupported-pattern` | the document asks for a pattern this version does not emit (`collection-query`, `resource-create`) |
+| `unsupported-pattern` | the document asks for a pattern this version does not emit (`resource-create`) |
 | `unsupported-version` | the document's `supportedVersions` is not the one the project serves |
 | `version-header-mismatch` | the project's version header is not the one the document declares |
 | `module-not-found` | the module file the run would patch is gone |
 | `template-failed` | a template did not render, so nothing was written |
 | `unsupported-identifier`, `unsupported-binding`, `unsupported-output`, `unsupported-version` | the document is valid and this emitter cannot express it yet |
-| `path-identifier-mismatch`, `unbound-input`, `missing-not-found-error`, `ambiguous-not-found-error` | the document contradicts its own resource, inputs or errors |
+| `path-identifier-mismatch`, `unbound-input`, `missing-not-found-error`, `ambiguous-not-found-error`, `unexpected-not-found-error` | the document contradicts its own resource, inputs or errors |
 
 The refusal names the reason instead of guessing, and none of them leaves a partial
 write behind: created files are removed and patched files are restored.

@@ -21,9 +21,26 @@ export function {{parseFunction}}(raw: {{dtoRawType}}): {{inputType}} {
   if (!parsed.success) {
     throw new {{validationThrow}}(parsed.error.issues);
   }
+{{#if hasQueryGrammar}}
+  // The grammar the pattern fixes: a page, a size, a search, one order, and one
+  // filter per field the resource declares. A value the field's type cannot read
+  // is a validation error above, never a filter that quietly matches nothing.
+  return {
+    page: parsed.data.page,
+    pageSize: parsed.data.pageSize,
+    q: parsed.data.q,
+    sort: parsed.data.sort,
+    filter: {
+{{#each filterFields}}
+      {{this}}: parsed.data["filter.{{this}}"],
+{{/each}}
+    },
+  };
+{{else}}
   return {
 {{#each mappedFields}}
     {{target}}: parsed.data.{{name}},
 {{/each}}
   };
+{{/if}}
 }

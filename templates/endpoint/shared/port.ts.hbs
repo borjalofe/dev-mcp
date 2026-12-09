@@ -8,6 +8,25 @@ import type { {{resourceClass}} } from "../domain/{{entityFile}}.js";
 export const {{portToken}} = Symbol("{{portClass}}");
 
 /**
+ * One page request. Search, filter and order travel together because together
+ * they decide which records the slice holds, and a filter that arrived alone
+ * would need a second round trip to order it.
+ */
+export type PageQuery = {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly q: string | undefined;
+  readonly sort: string | undefined;
+  readonly filter: Readonly<Record<string, string | number | boolean | undefined>>;
+};
+
+/** The slice the adapter found, with the size of the whole collection. */
+export type PageResult<T> = {
+  readonly items: readonly T[];
+  readonly total: number;
+};
+
+/**
  * The seam the use case depends on. Swapping the in-memory adapter for a
  * database is one provider line in the module, not an edit to the use case.
  */
@@ -15,4 +34,6 @@ export interface {{portClass}} {
   findBy{{identifierClass}}({{identifier}}: string): Promise<{{resourceClass}} | undefined>;
 
   save(record: {{resourceClass}}): Promise<{{resourceClass}}>;
+
+  page(query: PageQuery): Promise<PageResult<{{resourceClass}}>>;
 }
