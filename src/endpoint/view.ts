@@ -22,12 +22,17 @@ import type {
 
 /** Why the generator refused to emit this document. */
 export type EmitRefusal =
+  | "ambiguous-conflict-error"
   | "ambiguous-not-found-error"
+  | "incomplete-create-body"
+  | "missing-conflict-error"
   | "missing-not-found-error"
   | "path-identifier-mismatch"
   | "unbound-input"
+  | "unexpected-conflict-error"
   | "unexpected-not-found-error"
   | "unsupported-binding"
+  | "unsupported-generated-field"
   | "unsupported-identifier"
   | "unsupported-output"
   | "unsupported-pattern"
@@ -87,19 +92,29 @@ export type EmitView = {
   readonly appModuleImportLine: string;
   readonly appModuleRegistrationLine: string;
   readonly bodySample: string;
+  readonly conflictClass: string;
+  readonly conflictCode: string;
+  readonly conflictField: string;
+  readonly conflictStatus: number;
   readonly controllerClass: string;
   readonly controllerFile: string;
   readonly dtoFile: string;
   readonly dtoRawType: string;
+  readonly createAssignments: readonly string[];
+  readonly createGeneratedFields: readonly string[];
+  readonly createImportsRandom: boolean;
+  readonly createsResource: boolean;
   readonly entityFile: string;
   readonly errorClasses: readonly EmitErrorClassView[];
   readonly errorsFile: string;
   readonly fields: readonly EmitFieldView[];
   readonly filterFields: readonly string[];
   readonly filterSeedText: string;
+  readonly hasPathParam: boolean;
   readonly hasQueryGrammar: boolean;
   readonly identifier: string;
   readonly identifierClass: string;
+  readonly incompleteSample: string;
   readonly inputFields: readonly EmitFieldView[];
   readonly inputType: string;
   readonly mappedFields: readonly EmitMappingView[];
@@ -170,11 +185,20 @@ const SEED_DATE = "2026-01-01T00:00:00.000Z";
 
 const IDENTIFIER_TYPES: readonly ValueType[] = ["string", "uuid"];
 
-/** The patterns this build can write today. The remaining one refuses by name. */
+/**
+ * The patterns this build can write today.
+ *
+ * The contract is a closed union and every one of its patterns is emitted, so no
+ * valid document reaches the `unsupported-pattern` refusal any more. The guard
+ * stays because the contract is expected to grow (the v2 reference adds a Siren
+ * representation), and a pattern this build cannot write must be refused by name
+ * rather than fail inside a template lookup.
+ */
 const EMITTED_PATTERNS: readonly EndpointPattern[] = [
   "individual-query",
   "collection-query",
   "field-update",
+  "resource-create",
 ];
 
 const UPDATED_UUID = "6f1b6b1e-9a1e-4b1e-8a1b-000000000002";
@@ -267,6 +291,26 @@ export function seedValueOf(field: ResourceField): string {
   }
 }
 
+/**
+ * The value the use case assigns to a generated field at creation time.
+ *
+ * A `string` identifier receives a UUID-shaped value: nothing here is persisted, and
+ * an honest random default beats a generator plugin this build does not have. The
+ * types with no defensible default - a generated number or boolean - are refused
+ * rather than filled with a value no reader could explain.
+ */
+function generatedValueOf(field: ResourceField): string | undefined {
+  switch (field.type) {
+    case "date":
+      return "new Date().toISOString()";
+    case "string":
+    case "uuid":
+      return "randomUUID()";
+    default:
+      return undefined;
+  }
+}
+
 function capitalize(value: string): string {
   return value.length === 0 ? value : value[0]!.toUpperCase() + value.slice(1);
 }
@@ -327,14 +371,27 @@ export function buildView(document: EndpointDocument): EmitViewResult {
     };
   }
 
-  // The body is what makes an update an update: the fields to change travel in it.
-  const acceptsBody = useCase.pattern === "field-update";
+  // A body carries the fields a write stores, whether the write creates the record
+  // or changes it: the two patterns differ in what the use case does with them, not
+  // in how the request reaches it.
+  const createsResource = useCase.pattern === "resource-create";
+  const acceptsBody = useCase.pattern === "field-update" || createsResource;
   // A collection route pages over its records, so its query carries the grammar and
-  // no path parameter ever reaches it.
+  // no path parameter ever reaches it. A create route names no record yet, which is
+  // the same reason in the other direction.
   const hasQueryGrammar = useCase.pattern === "collection-query";
+  const hasPathParam = !hasQueryGrammar && !createsResource;
   const returnsCollection =
     useCase.output.kind === "resource" && useCase.output.cardinality === "many";
   const returnsResource = useCase.output.kind === "resource" && useCase.output.cardinality === "one";
+
+  if (createsResource && !returnsResource) {
+    return {
+      message: `resource-create must return the resource it created, and this document declares another output`,
+      ok: false,
+      refusal: "unsupported-output",
+    };
+  }
 
   if (hasQueryGrammar && !returnsCollection) {
     return {
@@ -371,7 +428,7 @@ export function buildView(document: EndpointDocument): EmitViewResult {
   const bodyBindings = endpoint.request.filter((binding) => binding.source === "body");
   if (acceptsBody && bodyBindings.length === 0) {
     return {
-      message: `field-update needs at least one body binding carrying the fields to change, and this document declares none`,
+      message: `${useCase.pattern} needs at least one body binding carrying the fields to write, and this document declares none`,
       ok: false,
       refusal: "unsupported-binding",
     };
@@ -395,11 +452,27 @@ export function buildView(document: EndpointDocument): EmitViewResult {
     };
   }
 
+  if (createsResource && queryBindings.length > 0) {
+    return {
+      message: `resource-create builds no query surface, so the declared query binding ${queryBindings.map((binding) => binding.name).join(", ")} would never be read`,
+      ok: false,
+      refusal: "unsupported-binding",
+    };
+  }
+
   const pathBindings = endpoint.request.filter((binding) => binding.source === "path");
   if (hasQueryGrammar) {
     if (pathBindings.length > 0) {
       return {
         message: `collection-query takes no path parameter, and this document declares ${pathBindings.map((binding) => binding.name).join(", ")}`,
+        ok: false,
+        refusal: "path-identifier-mismatch",
+      };
+    }
+  } else if (createsResource) {
+    if (pathBindings.length > 0) {
+      return {
+        message: `resource-create names no ${resource.name} yet, so it takes no path parameter, and this document declares ${pathBindings.map((binding) => binding.name).join(", ")}`,
         ok: false,
         refusal: "path-identifier-mismatch",
       };
@@ -422,13 +495,94 @@ export function buildView(document: EndpointDocument): EmitViewResult {
     };
   }
 
+  // A created record must be complete before it is stored: every field is either
+  // written by the client or assigned here, and a field that is neither would be a
+  // hole the compiler cannot see because the entity only knows its declared shape.
+  const createAssignments: string[] = [];
+  if (createsResource) {
+    const generatedBinding = bodyBindings.find(
+      (binding) => resource.fields.find((field) => field.name === binding.target)?.generated === true,
+    );
+    if (generatedBinding !== undefined) {
+      return {
+        message: `the body binding ${generatedBinding.name} targets the generated field ${generatedBinding.target}, which the use case assigns`,
+        ok: false,
+        refusal: "unsupported-binding",
+      };
+    }
+
+    for (const field of resource.fields) {
+      if (field.generated === true) {
+        const value = generatedValueOf(field);
+        if (value === undefined) {
+          return {
+            message: `the generated field ${field.name} has type ${field.type}, and this build assigns only uuid, string and date`,
+            ok: false,
+            refusal: "unsupported-generated-field",
+          };
+        }
+        createAssignments.push(`${field.name}: ${value},`);
+        continue;
+      }
+
+      if (field.readonly === true) {
+        return {
+          message: `the field ${field.name} is readonly and not generated, so nothing fills it when a ${resource.name} is created`,
+          ok: false,
+          refusal: "incomplete-create-body",
+        };
+      }
+
+      const bound = bodyBindings.some((binding) => binding.target === field.name);
+      if (!bound && field.required !== false) {
+        return {
+          message: `the required field ${field.name} is not generated and carries no body binding, so a created ${resource.name} would leave it empty`,
+          ok: false,
+          refusal: "incomplete-create-body",
+        };
+      }
+    }
+  }
+
+  // A unique field is a storage rule the route has to answer, so the document has to
+  // name the status that answers it. One code for one field: two of either would make
+  // the conflict answer describe two different situations at once.
+  const conflicts = useCase.errors.filter((error) => error.status === 409);
+  const uniqueFields = resource.fields.filter((field) => field.unique === true);
+  let conflictField = "";
+  if (createsResource) {
+    if (uniqueFields.length > 1 || conflicts.length > 1) {
+      return {
+        message: `a created ${resource.name} answers one conflict: this document declares ${uniqueFields.length} unique fields (${uniqueFields.map((field) => field.name).join(", ") || "none"}) and ${conflicts.length} 409 errors (${conflicts.map((error) => error.code).join(", ") || "none"})`,
+        ok: false,
+        refusal: "ambiguous-conflict-error",
+      };
+    }
+    if (uniqueFields.length === 1 && conflicts.length === 0) {
+      return {
+        message: `the unique field ${uniqueFields[0]!.name} needs one declared 409 so a duplicate value has a code`,
+        ok: false,
+        refusal: "missing-conflict-error",
+      };
+    }
+    if (uniqueFields.length === 0 && conflicts.length === 1) {
+      return {
+        message: `resource-create declares the 409 ${conflicts[0]!.code} but no field is unique, so the route could never answer it`,
+        ok: false,
+        refusal: "unexpected-conflict-error",
+      };
+    }
+    conflictField = uniqueFields[0]?.name ?? "";
+  }
+
   const notFound = useCase.errors.filter((error) => error.status === 404);
-  if (hasQueryGrammar) {
-    // A collection has no identifier and therefore no single record to miss, so a
-    // declared 404 would promise a status the route can never answer with.
+  if (hasQueryGrammar || createsResource) {
+    // Neither pattern has a single record it could miss: a collection pages over all
+    // of them and a create names none, so a declared 404 would promise a status the
+    // route can never answer with.
     if (notFound.length > 0) {
       return {
-        message: `collection-query has no single ${resource.name} to miss, so the declared 404 (${notFound.map((error) => error.code).join(", ")}) would never be answered`,
+        message: `${useCase.pattern} has no single ${resource.name} to miss, so the declared 404 (${notFound.map((error) => error.code).join(", ")}) would never be answered`,
         ok: false,
         refusal: "unexpected-not-found-error",
       };
@@ -506,7 +660,7 @@ export function buildView(document: EndpointDocument): EmitViewResult {
   const nestImports = [
     "Controller",
     METHOD_DECORATOR[endpoint.method],
-    ...(hasQueryGrammar ? ["Query"] : ["Param"]),
+    ...(hasQueryGrammar ? ["Query"] : hasPathParam ? ["Param"] : []),
     ...(acceptsBody ? ["Body"] : []),
   ].join(", ");
 
@@ -522,11 +676,17 @@ export function buildView(document: EndpointDocument): EmitViewResult {
       ? undefined
       : errorClasses.find((error) => error.code === notFoundError.code)?.className;
 
+  const conflictError = conflicts[0];
+  const conflictClass =
+    conflictError === undefined
+      ? ""
+      : (errorClasses.find((error) => error.code === conflictError.code)?.className ?? "");
+
   const validation = errorClasses.find((error) => error.code === "VALIDATION_FAILED");
   const swaggerImports = [
     "ApiHeader",
     "ApiOperation",
-    ...(hasQueryGrammar ? ["ApiQuery"] : ["ApiParam"]),
+    ...(hasQueryGrammar ? ["ApiQuery"] : hasPathParam ? ["ApiParam"] : []),
     "ApiResponse",
     "ApiTags",
   ].join(", ");
@@ -542,8 +702,18 @@ export function buildView(document: EndpointDocument): EmitViewResult {
       appModuleImportLine: `import { ${capitalize(moduleName)}Module } from "./${moduleName}/${moduleName}.module.js";`,
       appModuleRegistrationLine: `${capitalize(moduleName)}Module,`,
       bodySample: `{ ${bodyProperties.join(", ")} }`,
+      conflictClass,
+      conflictCode: conflictError?.code ?? "",
+      conflictField,
+      conflictStatus: conflictError?.status ?? 0,
       controllerClass: `${operationBase}Controller`,
       controllerFile,
+      createAssignments,
+      createGeneratedFields: resource.fields
+        .filter((field) => field.generated === true)
+        .map((field) => field.name),
+      createImportsRandom: createAssignments.some((line) => line.includes("randomUUID()")),
+      createsResource,
       dtoFile: `${operationFile}.dto`,
       dtoRawType: acceptsBody ? "Record<string, unknown>" : "Record<string, string | undefined>",
       entityFile: `${kebabCase(resource.name)}.entity`,
@@ -552,9 +722,13 @@ export function buildView(document: EndpointDocument): EmitViewResult {
       fields: resource.fields.map(fieldView),
       filterFields: hasQueryGrammar ? resource.fields.map((field) => field.name) : [],
       filterSeedText: identifierField === undefined ? SEED_UUID : plainSeedValueOf(identifierField),
+      hasPathParam,
       hasQueryGrammar,
       identifier,
       identifierClass,
+      // The same body with its last field removed: one honest way to describe an
+      // incomplete request without hardcoding a field name the document may not have.
+      incompleteSample: `{ ${bodyProperties.slice(0, -1).join(", ")} }`,
       inputFields: useCase.input.map(inputView),
       inputType: `${useCaseBase}Input`,
       mappedFields: endpoint.request.map((binding) => ({ name: binding.name, target: binding.target })),

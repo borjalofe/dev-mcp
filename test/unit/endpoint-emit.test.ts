@@ -294,7 +294,7 @@ describe("add endpoint", () => {
     const before = await listFiles(dir);
 
     const raw = draft();
-    raw.endpoint.useCase.pattern = "resource-create";
+    raw.endpoint.useCase.pattern = "siren-list";
 
     const result = await runAddEndpoint(raw as unknown as EndpointDocument, { dir });
 
@@ -340,6 +340,53 @@ describe("add endpoint", () => {
     expect(e2e).toContain("?sort=uid:sideways");
     expect(e2e).toContain("?filter.uid=6f1b6b1e-9a1e-4b1e-8a1b-000000000001");
     expect(e2e).toContain("UNSUPPORTED_API_VERSION");
+  });
+
+  it("emits a create route that assigns the generated fields and answers the declared conflict", async () => {
+    const dir = await freshProject();
+
+    const result = await runAddEndpoint(example("create-product.endpoint.json"), { dir });
+
+    expect(result).toMatchObject({ ok: true });
+
+    // The route names no record yet, so the parameter and its decorator are absent
+    // while the body is the only thing it reads.
+    const controller = await readFile(join(dir, "src/products/create-product.controller.ts"), "utf8");
+    expect(controller).toContain('@Post("/products")');
+    expect(controller).toContain("@Body() body: Record<string, unknown>");
+    expect(controller).toContain("execute(parseCreateProductRequest(body));");
+    expect(controller).not.toContain("@Param");
+    expect(controller).not.toContain("ApiParam");
+    expect(controller).toContain("Promise<Product>");
+
+    // The use case is where the generated fields and the unique rule live: they are
+    // the two things a create has that the other patterns do not.
+    const useCase = await readFile(join(dir, "src/products/use-cases/create-product.use-case.ts"), "utf8");
+    expect(useCase).toContain('import { randomUUID } from "node:crypto";');
+    expect(useCase).toContain("uid: randomUUID(),");
+    expect(useCase).toContain("createdAt: new Date().toISOString(),");
+    expect(useCase).toContain("filter: { sku: input.sku },");
+    expect(useCase).toContain("throw new ProductSkuTakenError([input.sku]);");
+
+    // The DTO carries the writable projection, so the generated identifier is not a
+    // field a client could set.
+    const dto = await readFile(join(dir, "src/products/dto/create-product.dto.ts"), "utf8");
+    expect(dto).toContain("sku:");
+    expect(dto).toContain("active:");
+    expect(dto).not.toContain("uid:");
+
+    // The declared code is not a framework code, so the marker edit registers it.
+    const status = await readFile(join(dir, "src/common/errors/error-status.ts"), "utf8");
+    expect(status.split("\n").filter((line) => line.includes("PRODUCT_SKU_TAKEN: 409,"))).toEqual([
+      "  PRODUCT_SKU_TAKEN: 409,",
+    ]);
+
+    // The e2e states what the issue is measured on: 201 with the generated fields,
+    // and every rejected request leaves the stored collection where it was.
+    const e2e = await readFile(join(dir, "test/create-product.e2e-spec.ts"), "utf8");
+    expect(e2e).toContain("expect(response.status).toBe(201);");
+    expect(e2e).toContain('code: "PRODUCT_SKU_TAKEN",');
+    expect(e2e.split("expect(await countStored()).toBe(before);").length).toBe(4);
   });
 
   it("refuses a directory that is not a generated project", async () => {
