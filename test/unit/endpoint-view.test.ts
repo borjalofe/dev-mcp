@@ -137,12 +137,12 @@ describe("endpoint view", () => {
 
   it("refuses a pattern it has no emitter for, naming the pattern", () => {
     const raw = draft();
-    raw.endpoint.useCase.pattern = "resource-create";
+    raw.endpoint.useCase.pattern = "siren-list";
 
     expect(viewOf(raw)).toEqual({
       ok: false,
       refusal: "unsupported-pattern",
-      message: expect.stringContaining("resource-create"),
+      message: expect.stringContaining("siren-list"),
     });
   });
 
@@ -328,5 +328,131 @@ describe("endpoint view", () => {
 
   it("accepts the shipped example through the loader, gates included", () => {
     expect(load().endpoint.operationId).toBe("getProduct");
+  });
+
+  it("emits a create route that takes the body and no path parameter", () => {
+    const built = viewOf(draft("create-product.endpoint.json"));
+    if (!built.ok) {
+      throw new Error(`the document was refused: ${built.refusal}: ${built.message}`);
+    }
+
+    expect(built.view.pattern).toBe("resource-create");
+    expect(built.view.createsResource).toBe(true);
+    // No record is named yet, so the controller keeps neither the parameter nor the
+    // decorator that describes it.
+    expect(built.view.hasPathParam).toBe(false);
+    expect(built.view.nestImports).toBe("Controller, Post, Body");
+    expect(built.view.swaggerImports).not.toContain("ApiParam");
+    // The generated fields are assigned by the use case, in the entity's own order.
+    expect(built.view.createAssignments).toEqual([
+      "uid: randomUUID(),",
+      "createdAt: new Date().toISOString(),",
+    ]);
+    expect(built.view.createGeneratedFields).toEqual(["uid", "createdAt"]);
+    expect(built.view.createImportsRandom).toBe(true);
+    // The body is the writable projection: the generated fields are not in it.
+    expect(built.view.zodFields.map((field) => field.name)).toEqual(["sku", "name", "active"]);
+    expect(built.view.bodySample).toBe('{ sku: "updated-sku", name: "updated-name", active: false }');
+    expect(built.view.incompleteSample).toBe('{ sku: "updated-sku", name: "updated-name" }');
+    expect(built.view.conflictField).toBe("sku");
+    expect(built.view.conflictCode).toBe("PRODUCT_SKU_TAKEN");
+    expect(built.view.conflictClass).toBe("ProductSkuTakenError");
+    expect(built.view.conflictStatus).toBe(409);
+  });
+
+  it("refuses a created record whose required field nothing fills", () => {
+    const raw = draft("create-product.endpoint.json");
+    // Neither an input nor a binding: the field is required by the entity and
+    // nothing supplies it, which the unbound-input check cannot see.
+    raw.endpoint.useCase.input = raw.endpoint.useCase.input.filter(
+      (input: { name: string }) => input.name !== "active",
+    );
+    raw.endpoint.request = raw.endpoint.request.filter(
+      (binding: { target: string }) => binding.target !== "active",
+    );
+
+    expect(viewOf(raw)).toMatchObject({
+      ok: false,
+      refusal: "incomplete-create-body",
+      message: expect.stringContaining("active"),
+    });
+  });
+
+  it("refuses a body binding that would write a generated field", () => {
+    const raw = draft("create-product.endpoint.json");
+    raw.endpoint.request = [...raw.endpoint.request, { source: "body", name: "uid", target: "uid" }];
+
+    expect(viewOf(raw)).toMatchObject({
+      ok: false,
+      refusal: "unsupported-binding",
+      message: expect.stringContaining("uid"),
+    });
+  });
+
+  it("refuses a generated field this build cannot assign", () => {
+    const raw = draft("create-product.endpoint.json");
+    raw.endpoint.resource.fields[4] = { name: "createdAt", type: "number", required: true, generated: true, readonly: true };
+
+    expect(viewOf(raw)).toMatchObject({
+      ok: false,
+      refusal: "unsupported-generated-field",
+      message: expect.stringContaining("createdAt"),
+    });
+  });
+
+  it("refuses a unique field with no declared status to answer a duplicate", () => {
+    const raw = draft("create-product.endpoint.json");
+    raw.endpoint.useCase.errors = [{ code: "VALIDATION_FAILED", status: 400 }];
+    raw.endpoint.responses = [{ status: 201, body: "resource" }, { status: 400, body: "none", error: "VALIDATION_FAILED" }];
+
+    expect(viewOf(raw)).toMatchObject({
+      ok: false,
+      refusal: "missing-conflict-error",
+      message: expect.stringContaining("sku"),
+    });
+  });
+
+  it("refuses two unique fields, because one conflict answer would describe two things", () => {
+    const raw = draft("create-product.endpoint.json");
+    raw.endpoint.resource.fields[2] = { name: "name", type: "string", required: true, unique: true };
+
+    expect(viewOf(raw)).toMatchObject({
+      ok: false,
+      refusal: "ambiguous-conflict-error",
+      message: expect.stringContaining("name"),
+    });
+  });
+
+  it("refuses a declared conflict on a resource with no unique field", () => {
+    const raw = draft("create-product.endpoint.json");
+    raw.endpoint.resource.fields[1] = { name: "sku", type: "string", required: true };
+
+    expect(viewOf(raw)).toMatchObject({
+      ok: false,
+      refusal: "unexpected-conflict-error",
+      message: expect.stringContaining("PRODUCT_SKU_TAKEN"),
+    });
+  });
+
+  it("refuses a create route that declares a path parameter", () => {
+    const raw = draft("create-product.endpoint.json");
+    raw.endpoint.path = "/products/:uid";
+    raw.endpoint.request = [{ source: "path", name: "uid", target: "uid" }, ...raw.endpoint.request];
+
+    expect(viewOf(raw)).toMatchObject({ ok: false, refusal: "path-identifier-mismatch" });
+  });
+
+  it("refuses a create route that declares a 404 it could never answer", () => {
+    const raw = draft("create-product.endpoint.json");
+    raw.endpoint.useCase.errors = [
+      ...raw.endpoint.useCase.errors,
+      { code: "PRODUCT_NOT_FOUND", status: 404 },
+    ];
+
+    expect(viewOf(raw)).toMatchObject({
+      ok: false,
+      refusal: "unexpected-not-found-error",
+      message: expect.stringContaining("PRODUCT_NOT_FOUND"),
+    });
   });
 });

@@ -82,7 +82,7 @@ jobs:
         run: npm run build
       - name: Generate a project into a temporary directory
         run: node dist/cli.js init --name product-api --dir "$RUNNER_TEMP/product-api"
-      - name: Add two read routes, one update route and one collection route
+      - name: Add two read routes, one update route, one collection route and one create route
         run: |
           node dist/cli.js add endpoint docs/proposals/examples/v1/get-product.endpoint.json --dir "$RUNNER_TEMP/product-api"
           node --input-type=module -e '
@@ -95,6 +95,7 @@ jobs:
           node dist/cli.js add endpoint "$RUNNER_TEMP/details.endpoint.json" --dir "$RUNNER_TEMP/product-api"
           node dist/cli.js add endpoint docs/proposals/examples/v1/set-product-active.endpoint.json --dir "$RUNNER_TEMP/product-api"
           node dist/cli.js add endpoint docs/proposals/examples/v1/list-products.endpoint.json --dir "$RUNNER_TEMP/product-api"
+          node dist/cli.js add endpoint docs/proposals/examples/v1/create-product.endpoint.json --dir "$RUNNER_TEMP/product-api"
       - name: Install and verify the generated project
         working-directory: ${{ runner.temp }}/product-api
         run: |

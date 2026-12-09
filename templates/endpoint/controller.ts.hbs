@@ -25,21 +25,25 @@ export class {{controllerClass}} {
 
   @{{methodDecorator}}("{{pathTemplate}}")
   @ApiOperation({ operationId: "{{operation}}", summary: "{{summary}}" })
-{{#unless hasQueryGrammar}}  @ApiParam({ name: "{{identifier}}", type: String })
-{{/unless}}{{#each queryDecorators}}  {{this}}
+{{#if hasPathParam}}  @ApiParam({ name: "{{identifier}}", type: String })
+{{/if}}{{#each queryDecorators}}  {{this}}
 {{/each}}{{#each responseDecorators}}  {{this}}
 {{/each}}  async handle({{#if hasQueryGrammar}}
     @Query() query: Record<string, string | undefined>,
-  {{else}}{{#if acceptsBody}}
+  {{else}}{{#if acceptsBody}}{{#if hasPathParam}}
     @Param() params: Record<string, string>,
     @Body() body: Record<string, unknown>,
-  {{else}}@Param() params: Record<string, string>{{/if}}{{/if}}): Promise<{{returnType}}> {
+  {{else}}@Body() body: Record<string, unknown>{{/if}}{{else}}@Param() params: Record<string, string>{{/if}}{{/if}}): Promise<{{returnType}}> {
 {{#if hasQueryGrammar}}
     return this.useCase.execute({{parseFunction}}(query));
 {{/if}}
 {{#unless hasQueryGrammar}}
 {{#if acceptsBody}}
+{{#if hasPathParam}}
     return this.useCase.execute({{parseFunction}}({ ...params, ...body }));
+{{else}}
+    return this.useCase.execute({{parseFunction}}(body));
+{{/if}}
 {{else}}
     return this.useCase.execute({{parseFunction}}(params));
 {{/if}}

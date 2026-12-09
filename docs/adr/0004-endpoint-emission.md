@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
-- Work unit: issues 10 and 11
+- Work unit: issues 10, 11, 12 and 13
 
 ## Context
 
@@ -123,6 +123,37 @@ declared query binding (`unsupported-binding`), rather than emitting a route who
 documented statuses it can never produce. A document that declares one is wrong
 about its own pattern, and saying so before any write is cheaper than a route that
 returns 500 where its OpenAPI file promises 404.
+
+**A create route takes the body and assigns what the document generates.** The
+controller emits `@Body` and no `@Param`, because the record the route names does not
+exist yet: the path gate refuses a declared path binding and the not-found gate
+refuses a declared 404, the same two refusals a collection makes for the same reason
+in the other direction. The body is the writable projection of the resource - every
+field that is neither `generated` nor `readonly` - so a client cannot set its own
+identifier, and a body binding that targets a generated field is
+`unsupported-binding` rather than a value the use case overwrites one line later. A
+required field that is neither generated nor bound is `incomplete-create-body`: the
+record would carry a hole the type system cannot see, because the entity only knows
+its declared shape.
+
+**The generated value is assigned in the use case, and a type it cannot fill is
+refused by name.** `uuid` and `string` take `randomUUID()`, `date` takes
+`new Date().toISOString()`, and any other generated type is
+`unsupported-generated-field`. A `string` identifier therefore receives a
+UUID-shaped value: honest for a project that stores nothing, and cheaper than a
+generator abstraction with one implementation. 201 needs no `@HttpCode` decorator -
+it is Nest's default for `POST` - and the generated e2e asserts the status, so the
+default is pinned by a test rather than by a comment.
+
+**One unique field, one declared conflict, and the check reuses the port.** A
+`unique` field is a storage rule the route has to answer, so exactly one 409 must be
+declared: none is `missing-conflict-error`, two unique fields or two 409 codes are
+`ambiguous-conflict-error`, and a 409 without a unique field is
+`unexpected-conflict-error`. The check is `page` with a one-record filter over that
+field, so the port keeps three methods and the shared files the three earlier
+patterns render stay byte-identical. The alternative - a `findBy<Field>` per unique
+field, or a `exists` method - adds surface to every generated project for a rule one
+document declares.
 
 **The errors file is named after the use case, not after the resource.** Its content
 is the set of failures one use case names, and the first slice made that visible: a

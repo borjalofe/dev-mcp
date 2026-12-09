@@ -6,8 +6,8 @@ A Model Context Protocol server that generates REST endpoints for NestJS project
 
 **Nothing is published.** Two commands exist: `dev-mcp init` generates the project
 skeleton, and `dev-mcp add endpoint` emits one endpoint into a project `init`
-created. Three of the four patterns have an emitter: `individual-query`,
-`collection-query` and `field-update`; `resource-create` does not.
+created. All four patterns have an emitter: `individual-query`,
+`collection-query`, `field-update` and `resource-create`.
 
 This repository contains the package manifest with the pinned dependency matrix, the
 strict TypeScript configuration, the test harness, the CI gate, the endpoint
@@ -165,12 +165,25 @@ than clamped, and the search, filter, order and slice happen inside the adapter'
 `page` method, so a database adapter replaces one method and the use case does not
 change.
 
+A create route takes `@Body` and no path parameter at all, because the record it
+names does not exist yet. Its body is the writable projection of the resource -
+every field the document does not mark `generated` or `readonly` - so a client can
+not set its own identifier. The use case assigns the generated fields itself
+(`uuid` and `string` take `randomUUID()`, `date` takes `new Date().toISOString()`),
+and a generated type this build can not fill is refused by name instead of
+invented. It answers 201 with the stored resource, which is Nest's default for
+`POST`; the generated e2e asserts the status, so the default is pinned rather than
+assumed.
+
 The use case depends on a `Symbol` token, never on the adapter, so replacing the
 in-memory repository with a database one is one provider line. The port carries
 `save` beside `findBy<Identifier>` as soon as an update needs to write, and
 `page(query: PageQuery)` as soon as a collection needs to search, filter, order and
 slice, so the use case never reaches into the adapter either to change a record in
-place or to walk the whole table. Requests are
+place or to walk the whole table. A create adds no method to it: the unique check
+is `page` with a one-record filter, which is the same call a collection route makes
+and therefore the same call a database adapter would have to implement once.
+Requests are
 validated in the DTO with Zod, because the generated `main.ts` deliberately wires
 no validation pipe. [ADR `core.004`](docs/adr/0004-endpoint-emission.md) records the
 rendering decision, the three regions, the template split by pattern and why the
@@ -184,13 +197,13 @@ Refusals, all of them before any write:
 | `not-generated` | a file the run would patch carries no generated header |
 | `markers-missing` | a region's markers are absent; the message names the exact ones |
 | `file-conflict` | a file with a planned name exists and is not the file this document would produce |
-| `unsupported-pattern` | the document asks for a pattern this version does not emit (`resource-create`) |
+| `unsupported-pattern` | the document asks for a pattern this build has no emitter for; the contract is a closed union of four and all four are emitted, so no valid document reaches it today |
 | `unsupported-version` | the document's `supportedVersions` is not the one the project serves |
 | `version-header-mismatch` | the project's version header is not the one the document declares |
 | `module-not-found` | the module file the run would patch is gone |
 | `template-failed` | a template did not render, so nothing was written |
-| `unsupported-identifier`, `unsupported-binding`, `unsupported-output`, `unsupported-version` | the document is valid and this emitter cannot express it yet |
-| `path-identifier-mismatch`, `unbound-input`, `missing-not-found-error`, `ambiguous-not-found-error`, `unexpected-not-found-error` | the document contradicts its own resource, inputs or errors |
+| `unsupported-identifier`, `unsupported-binding`, `unsupported-output`, `unsupported-generated-field` | the document is valid and this emitter cannot express it yet |
+| `path-identifier-mismatch`, `unbound-input`, `incomplete-create-body`, `missing-not-found-error`, `ambiguous-not-found-error`, `unexpected-not-found-error`, `missing-conflict-error`, `ambiguous-conflict-error`, `unexpected-conflict-error` | the document contradicts its own resource, inputs or errors |
 
 The refusal names the reason instead of guessing, and none of them leaves a partial
 write behind: created files are removed and patched files are restored.
