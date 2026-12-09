@@ -78,3 +78,28 @@ here, as the guidance asks, and the delivery shape is chosen at publication.
 and the emitted text is pinned in `test/unit/endpoint-emit.test.ts`. The generated
 e2e pins the four stories, including 201, which needs no decorator: a change to
 Nest's default for `POST` would fail the generated test rather than the emitter.
+
+**L8.** Independent verification, run against `312576a` in a scratch copy, returned
+`S1`-`S14` **met** and no blocker. It reproduced the recorded evidence (`npm test`
+144 green, `tsc --noEmit` clean, generated project 8 suites and 35 tests, byte
+identical differential against `ffdc414`, five refusals leaving the tree unchanged)
+and added its own runtime probe: five cases covering 201 with read-back, 400
+`VALIDATION_FAILED`, 409 `PRODUCT_SKU_TAKEN` with `details`, 400
+`UNSUPPORTED_API_VERSION`, and an unchanged `total` on each failure. It also posted
+client-supplied `uid` and `createdAt` and got a fresh UUID and a server timestamp.
+Two advisories, neither a correction: the CLI stderr prints the refusal message
+without its code token, which is the pre-existing pattern for every refusal and is
+why the codes are asserted through the view; and `unsupported-pattern` is
+unreachable through the loader because the pattern union is closed, which `L3` and
+the README already state. The pipeline file was verified by content only: it was
+not executed locally.
+
+**L9.** Native review did not conclude. START froze the candidate as `high` with the
+four lenses and 809 changed lines; with the group forecast acknowledged, the
+`review-resilience` reviewer exhausted its 21403-token output ceiling on reasoning
+and returned no verdict (`reviewer-empty-output`, `stopReason: length`). No lens
+result was admitted and no finding was inferred from the failure. The reviewer
+model and its output ceiling are human-owned settings, so the review was not
+retried: the lineage `review-94227e855864ec7f` was abandoned with
+`operator_disposition` at `2026-12-09T19:39:16Z`. The verification above is the only
+evidence this slice carries, and the delivery decision is made on it.
