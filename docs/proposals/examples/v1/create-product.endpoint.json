@@ -1,0 +1,112 @@
+{
+  "schemaVersion": "0.1.0",
+  "kind": "endpoint",
+  "project": {
+    "name": "product-api",
+    "packageName": "product-api",
+    "api": {
+      "versionHeader": "X-API-Version",
+      "supportedVersions": ["1"],
+      "representation": "rest",
+      "missingVersionStatus": 400
+    }
+  },
+  "endpoint": {
+    "operationId": "createProduct",
+    "module": "products",
+    "method": "POST",
+    "path": "/products",
+    "resource": {
+      "name": "product",
+      "pluralName": "products",
+      "identifier": "uid",
+      "fields": [
+        {"name": "uid", "type": "uuid", "required": true, "generated": true, "readonly": true},
+        {"name": "sku", "type": "string", "required": true, "unique": true},
+        {"name": "name", "type": "string", "required": true},
+        {"name": "active", "type": "boolean", "required": true},
+        {"name": "createdAt", "type": "date", "required": true, "generated": true, "readonly": true}
+      ]
+    },
+    "useCase": {
+      "name": "createProduct",
+      "pattern": "resource-create",
+      "input": [
+        {"name": "sku", "type": "string", "required": true},
+        {"name": "name", "type": "string", "required": true},
+        {"name": "active", "type": "boolean", "required": true}
+      ],
+      "output": {"kind": "resource", "cardinality": "one"},
+      "errors": [
+        {"code": "PRODUCT_SKU_TAKEN", "status": 409},
+        {"code": "VALIDATION_FAILED", "status": 400}
+      ]
+    },
+    "request": [
+      {"source": "body", "name": "sku", "target": "sku"},
+      {"source": "body", "name": "name", "target": "name"},
+      {"source": "body", "name": "active", "target": "active"}
+    ],
+    "responses": [
+      {"status": 201, "body": "resource"},
+      {"status": 400, "body": "none", "error": "VALIDATION_FAILED"},
+      {"status": 409, "body": "none", "error": "PRODUCT_SKU_TAKEN"}
+    ]
+  },
+  "stories": [
+    {
+      "id": "E-CREATE",
+      "title": "Create a product over REST",
+      "acceptanceCriteria": [
+        {
+          "id": "E-CREATE-OK",
+          "statement": "A valid body creates the product, assigns the generated fields and answers 201 with the stored resource.",
+          "testLevels": ["unit", "e2e"],
+          "examples": [
+            {
+              "given": "A body with sku seed-sku-updated, a name and active, and a supported X-API-Version.",
+              "when": "POST /products is called with that body.",
+              "then": "HTTP 201, the body reports the sent fields plus a generated uid and a generated createdAt, and reading that uid back returns the same product."
+            }
+          ]
+        },
+        {
+          "id": "E-CREATE-INVALID",
+          "statement": "A body that misses a required field maps VALIDATION_FAILED to 400 and stores nothing.",
+          "testLevels": ["e2e"],
+          "examples": [
+            {
+              "given": "A body that carries sku and name but no active field.",
+              "when": "POST /products is called with that body and a supported X-API-Version.",
+              "then": "HTTP 400 with error code VALIDATION_FAILED, and the stored collection is the same size as before the call."
+            }
+          ]
+        },
+        {
+          "id": "E-CREATE-CONFLICT",
+          "statement": "A unique value that is already stored maps PRODUCT_SKU_TAKEN to 409 and stores nothing.",
+          "testLevels": ["e2e"],
+          "examples": [
+            {
+              "given": "A stored product and a body that reuses its sku.",
+              "when": "POST /products is called with that body and a supported X-API-Version.",
+              "then": "HTTP 409 with error code PRODUCT_SKU_TAKEN and details carrying the reused sku, and the stored collection is the same size as before the call."
+            }
+          ]
+        },
+        {
+          "id": "E-CREATE-VERSION",
+          "statement": "The version header is mandatory for this route.",
+          "testLevels": ["e2e"],
+          "examples": [
+            {
+              "given": "A valid body and no X-API-Version header.",
+              "when": "POST /products is called.",
+              "then": "HTTP 400 with error code UNSUPPORTED_API_VERSION, and the stored collection is the same size as before the call."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
