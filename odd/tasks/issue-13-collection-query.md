@@ -130,3 +130,17 @@ Evidence at delivery:
   every hunk is intended - the errors imports and the split errors files, `PageQuery`,
   `PageResult` and `page` on the port, and the adapter's `page` with its search, filter and
   compare helpers. No controller differs, which is how the blank-line defect in L6 was found.
+
+L7. The native review did not conclude. `review-7633cb455f3290f2` froze the candidate at
+`d8b0a992` with tier `high` and a 200-line correction budget, then the resilience reviewer
+exhausted its whole output budget on reasoning (`nan/mimo-v2.6-flash`, `stopReason: length`,
+21,966 of 21,966 output tokens, 60s of a 99s ceiling, zero text blocks) and returned no
+verdict. No issue is inferred from a generation failure, and `prepared_reviewers: 0` means the
+other three lenses were never admitted either; STATUS reoffered all four slots and reported
+`automatic_retry: false`. The human chose to abandon rather than spend another run, so the
+lineage was reclaimed as `operator_disposition` by `borjalofe` at `2026-12-09T09:44:50Z` with
+`discarded_work: {captured_lens_results: [], findings_present: false}` and quarantined as
+`review-7633cb455f3290f2-3534431835`. The candidate stays reviewed by nothing but its own
+verified evidence (L6, the Delivery block): it is not approved, and the record says so on both
+the pull request and the issue. This is the third lineage in this repository abandoned for the
+same reason (after #11 and #24), so it is a harness limit, not a defect in this slice.
