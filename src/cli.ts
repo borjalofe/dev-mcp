@@ -5,9 +5,8 @@ import { readFile } from "node:fs/promises";
 import { loadEndpointDocument } from "./contract/load.js";
 import { formatViolation } from "./contract/violation.js";
 import { parseAddEndpointArgs } from "./endpoint/args.js";
-import { ENDPOINT_MODULE_TEMPLATE, ERROR_STATUS_FILE, PROJECT_MODULE, planEndpointFiles } from "./endpoint/plan.js";
+import { printEndpointPlan } from "./endpoint/print.js";
 import { runAddEndpoint } from "./endpoint/run.js";
-import { buildView } from "./endpoint/view.js";
 import { parseInitArgs } from "./init/args.js";
 import { runInit } from "./init/run.js";
 
@@ -28,8 +27,9 @@ const usage = [
   "",
   "add endpoint writes the controller, use case, port, in-memory adapter, typed",
   "errors and e2e test for one endpoint document into a project init created, and",
-  "registers the route between the module markers. --print lists the files it",
-  "would write and writes nothing. The four patterns are specified in",
+  "registers the route between the module markers. --print reports every file it",
+  "would write and every entry it would add, refuses what a real run refuses, and",
+  "writes nothing. The four patterns are specified in",
   "docs/proposals/v1-endpoint-pack.md; this build emits individual-query.",
   "",
 ].join("\n");
@@ -100,24 +100,12 @@ if (command === "add") {
   }
 
   if (parsed.args.print) {
-    const built = buildView(loaded.document);
-    if (!built.ok) {
-      process.stderr.write(`dev-mcp add endpoint: ${built.message}\n`);
+    const printed = await printEndpointPlan(loaded.document, { dir: parsed.args.dir });
+    if (!printed.ok) {
+      process.stderr.write(`dev-mcp add endpoint: ${printed.message}\n`);
       process.exit(1);
     }
-    const planned = planEndpointFiles(built.view);
-    const moduleFile = planned.find((file) => file.template === ENDPOINT_MODULE_TEMPLATE);
-    const lines = [
-      `${planned.length} files for ${loaded.document.endpoint.operationId}:`,
-      ...planned.map((file) => `  ${file.path} <- ${file.template}`),
-      "",
-      "plus entries in three files the project already has:",
-      `  ${moduleFile?.path ?? `src/${built.view.moduleName}/${built.view.moduleName}.module.ts`} (the controller and the provider)`,
-      `  ${ERROR_STATUS_FILE} (the code-to-status pairs)`,
-      `  ${PROJECT_MODULE} (the import and the registration)`,
-      "",
-    ];
-    process.stdout.write(lines.join("\n"));
+    process.stdout.write([...printed.lines, ""].join("\n"));
     process.exit(0);
   }
 

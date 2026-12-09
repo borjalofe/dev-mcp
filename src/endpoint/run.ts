@@ -5,6 +5,10 @@
  * every refusal is behind us and every file the run would create has been
  * rendered and checked, so a document that cannot be emitted leaves the project
  * byte for byte as it was.
+ *
+ * That first half is `prepareEndpoint`, and it is the whole answer to "what would
+ * this document do". A real run applies it; `--print` reports it and stops, which
+ * is why the two cannot disagree: there is one decision and two consumers.
  */
 
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -14,6 +18,7 @@ import Handlebars from "handlebars";
 
 import type { EndpointDocument } from "../contract/document.js";
 import {
+  applyRegionEdits,
   insertBetweenAllMarkers,
   isGenerated,
   markerEnd,
@@ -60,23 +65,56 @@ export type EmitResult =
     }
   | { ok: false; refusal: EmitRefusal; message: string };
 
+/** One file the run creates, with the bytes it writes. */
+export type PlannedWrite = {
+  readonly path: string;
+  readonly text: string;
+};
+
+/**
+ * One project file the run edits, with the entries it still needs.
+ *
+ * `edits` is what the writer applies; `inserted` is the subset the file does not
+ * already hold, which is what a report can honestly call a change.
+ */
+export type PlannedPatch = {
+  readonly path: string;
+  readonly edits: readonly RegionEdit[];
+  readonly inserted: readonly RegionEdit[];
+  /** What the file held before the patch, when a failed run has to put it back. */
+  readonly original?: string;
+};
+
+/** Everything a run would do, decided and rendered in memory. */
+export type EndpointPlan = {
+  readonly operationId: string;
+  readonly dir: string;
+  readonly writes: readonly PlannedWrite[];
+  readonly patches: readonly PlannedPatch[];
+  readonly unchanged: readonly string[];
+};
+
+export type PrepareResult =
+  | { ok: true; plan: EndpointPlan }
+  | { ok: false; refusal: EmitRefusal; message: string };
+
 const ERROR_STATUS = ERROR_STATUS_FILE;
 const MODULE_TEMPLATE = ENDPOINT_MODULE_TEMPLATE;
 const VERSION_CONSTANTS = "src/version/version.constants.ts";
 
 /**
- * Emits the endpoint into the project at `options.dir`.
+ * Decides what emitting `document` into `options.dir` would do, without doing it.
  *
- * A file that belongs to the resource rather than to the operation (the module,
- * the entity, the port, the adapter, the errors) is patched through its markers
- * when it already exists, so a second endpoint on the same resource adds its
- * entries instead of owning the file. The project module is patched last: an
- * entry that exists without its file would break the build.
+ * Every refusal a real run makes is made here, because the refusals are about the
+ * project, not about the writing: a directory that is not a generated project, a
+ * module this tool did not write, a file another endpoint owns, a version the
+ * project does not serve. A dry run that skipped them would promise writes the
+ * run then refuses.
  */
-export async function runAddEndpoint(
+export async function prepareEndpoint(
   document: EndpointDocument,
   options: { dir: string },
-): Promise<EmitResult> {
+): Promise<PrepareResult> {
   const project = resolve(options.dir);
 
   const built = buildView(document);
@@ -97,7 +135,7 @@ export async function runAddEndpoint(
 
   const existingModule = await readOptional(join(project, moduleFile.path));
   const checked = await checkProject(project, view, moduleFile.path, existingModule);
-  if (checked !== undefined) {
+  if (!checked.ok) {
     return checked;
   }
 
@@ -128,7 +166,7 @@ export async function runAddEndpoint(
     };
   }
 
-  const toWrite = new Map<string, string>();
+  const writes: PlannedWrite[] = [];
   const unchanged: string[] = [];
   for (const file of planned) {
     const text = rendered.get(file.path);
@@ -142,7 +180,7 @@ export async function runAddEndpoint(
 
     const existing = await readOptional(join(project, file.path));
     if (existing === undefined) {
-      toWrite.set(file.path, text);
+      writes.push({ path: file.path, text });
       continue;
     }
 
@@ -165,17 +203,88 @@ export async function runAddEndpoint(
     };
   }
 
+  const patches: PlannedPatch[] = [];
+
+  if (existingModule !== undefined) {
+    const plannedPatch = planPatch(moduleFile.path, existingModule, moduleEdits(view), true);
+    if (!plannedPatch.ok) {
+      return plannedPatch;
+    }
+    if (plannedPatch.patch !== undefined) {
+      patches.push(plannedPatch.patch);
+    } else {
+      unchanged.push(moduleFile.path);
+    }
+  }
+
+  if (statusEdits.length > 0) {
+    const plannedPatch = planPatch(ERROR_STATUS, errorStatusText, statusEdits, true);
+    if (!plannedPatch.ok) {
+      return plannedPatch;
+    }
+    if (plannedPatch.patch !== undefined) {
+      patches.push(plannedPatch.patch);
+    } else {
+      unchanged.push(ERROR_STATUS);
+    }
+  }
+
+  const plannedPatch = planPatch(PROJECT_MODULE, checked.projectModule, projectModuleEdits(view), false);
+  if (!plannedPatch.ok) {
+    return plannedPatch;
+  }
+  if (plannedPatch.patch !== undefined) {
+    patches.push(plannedPatch.patch);
+  } else {
+    unchanged.push(PROJECT_MODULE);
+  }
+
+  return {
+    ok: true,
+    plan: {
+      operationId: view.operation,
+      dir: project,
+      writes: writes.sort((left, right) => left.path.localeCompare(right.path)),
+      patches,
+      unchanged: unchanged.sort(),
+    },
+  };
+}
+
+/**
+ * Emits the endpoint into the project at `options.dir`.
+ *
+ * A file that belongs to the resource rather than to the operation (the module,
+ * the entity, the port, the adapter, the errors) is patched through its markers
+ * when it already exists, so a second endpoint on the same resource adds its
+ * entries instead of owning the file. The project module is patched last: an
+ * entry that exists without its file would break the build.
+ */
+export async function runAddEndpoint(
+  document: EndpointDocument,
+  options: { dir: string },
+): Promise<EmitResult> {
+  const prepared = await prepareEndpoint(document, options);
+  if (!prepared.ok) {
+    return prepared;
+  }
+
+  return applyEndpointPlan(prepared.plan);
+}
+
+/** Carries out a plan, undoing the files it created when a patch fails. */
+export async function applyEndpointPlan(plan: EndpointPlan): Promise<EmitResult> {
   const created: string[] = [];
   try {
-    for (const [path, text] of toWrite) {
-      const target = join(project, path);
+    for (const write of plan.writes) {
+      const target = join(plan.dir, write.path);
       await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, text, "utf8");
-      created.push(path);
+      await writeFile(target, write.text, "utf8");
+      created.push(write.path);
     }
   } catch (error) {
     for (const path of created) {
-      await rm(join(project, path), { force: true });
+      await rm(join(plan.dir, path), { force: true });
     }
     return {
       ok: false,
@@ -185,38 +294,62 @@ export async function runAddEndpoint(
   }
 
   const patched: string[] = [];
-  const originals = new Map<string, string>();
-  const targets: { path: string; edits: RegionEdit[]; original: string }[] = [];
-  if (existingModule !== undefined) {
-    targets.push({ path: moduleFile.path, edits: moduleEdits(view), original: existingModule });
-  }
-  if (statusEdits.length > 0) {
-    targets.push({ path: ERROR_STATUS, edits: statusEdits, original: errorStatusText });
-  }
-  targets.push({ path: PROJECT_MODULE, edits: projectModuleEdits(view), original: "" });
+  const unchanged = [...plan.unchanged];
+  const restorable: { path: string; text: string }[] = [];
 
-  for (const target of targets) {
-    const patch = await patchModuleRegions({ path: join(project, target.path), edits: target.edits });
-    if (!patch.ok) {
+  for (const patch of plan.patches) {
+    const applied = await patchModuleRegions({ path: join(plan.dir, patch.path), edits: patch.edits });
+    if (!applied.ok) {
       for (const path of created) {
-        await rm(join(project, path), { force: true });
+        await rm(join(plan.dir, path), { force: true });
       }
-      for (const [path, original] of originals) {
-        await writeFile(join(project, path), original, "utf8");
+      for (const file of restorable) {
+        await writeFile(join(plan.dir, file.path), file.text, "utf8");
       }
-      return { ok: false, refusal: patch.refusal, message: patch.message };
+      return { ok: false, refusal: applied.refusal, message: applied.message };
     }
-    if (patch.changed) {
-      patched.push(target.path);
-      if (target.original !== "") {
-        originals.set(target.path, target.original);
+    if (applied.changed) {
+      patched.push(patch.path);
+      if (patch.original !== undefined) {
+        restorable.push({ path: patch.path, text: patch.original });
       }
     } else {
-      unchanged.push(target.path);
+      unchanged.push(patch.path);
     }
   }
 
   return { ok: true, written: created.sort(), unchanged: unchanged.sort(), patched };
+}
+
+type PlannablePatch =
+  | { ok: true; patch?: PlannedPatch }
+  | { ok: false; refusal: EmitRefusal; message: string };
+
+/**
+ * The patch a file needs, or none when it already holds every entry.
+ *
+ * The insertion is the writer's own: the same call decides whether there is
+ * anything to do and which lines it is. A dry run therefore reports the pending
+ * lines, never the ones the caller named.
+ */
+function planPatch(
+  path: string,
+  original: string,
+  edits: readonly RegionEdit[],
+  restorable: boolean,
+): PlannablePatch {
+  const applied = applyRegionEdits(original, edits);
+  if (!applied.ok) {
+    return markersMissing(path, applied.region, applied.missing);
+  }
+  if (!applied.changed) {
+    return { ok: true };
+  }
+
+  return {
+    ok: true,
+    patch: { path, edits, inserted: applied.inserted, ...(restorable ? { original } : {}) },
+  };
 }
 
 /**
@@ -254,13 +387,17 @@ async function render(
   return rendered;
 }
 
+type ProjectCheck =
+  | { ok: true; projectModule: string }
+  | { ok: false; refusal: EmitRefusal; message: string };
+
 /** Reads the project's own rules: it must be a project this generator wrote. */
 async function checkProject(
   project: string,
   view: EmitView,
   modulePath: string,
   existingModule: string | undefined,
-): Promise<Extract<EmitResult, { ok: false }> | undefined> {
+): Promise<ProjectCheck> {
   if ((await readOptional(join(project, "package.json"))) === undefined) {
     return {
       ok: false,
@@ -324,13 +461,13 @@ async function checkProject(
     };
   }
 
-  return undefined;
+  return { ok: true, projectModule };
 }
 
 function notOurs(
   path: string,
   refusal: Extract<EmitRefusal, "file-conflict" | "not-generated"> = "file-conflict",
-): Extract<EmitResult, { ok: false }> {
+): Extract<PrepareResult, { ok: false }> {
   return {
     ok: false,
     refusal,
@@ -342,7 +479,7 @@ function markersMissing(
   path: string,
   region: MarkerRegion,
   missing: readonly string[],
-): Extract<EmitResult, { ok: false }> {
+): Extract<PrepareResult, { ok: false }> {
   return {
     ok: false,
     refusal: "markers-missing",
