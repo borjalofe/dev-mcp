@@ -24,12 +24,12 @@ Specification: issue #12 (`[UPDATE] 7. resource-create emitter`) plus the decisi
 
 | ID | Task | Specs | Commit |
 | --- | --- | --- | --- |
-| T1 | Example document `create-product.endpoint.json` with four stories and the pack's DECIDED block | S5, S6, S7, S10 | `e8ec3a1` |
-| T2 | View: `createsResource`, `hasPathParam`, generated assignments, conflict fields, five create rules | S6–S13 | `5d3c95e` |
+| T1 | Example document `create-product.endpoint.json` with four stories and the pack's DECIDED block | S5, S6, S7, S10 | `8ed7dcb` |
+| T2 | View: `createsResource`, `hasPathParam`, generated assignments, conflict fields, five create rules | S6–S13 | `8111842` |
 | T3 | Templates: `resource-create/{use-case,e2e}`, controller and DTO branches | S6–S13 | `5d3c95e` |
-| T4 | Unit tests: acceptance, the five refusals, the emitted controller and use case | S8–S13 | `5d3c95e` |
-| T5 | CI: the generated-project job creates one resource | S14 | `f0f25ec` |
-| T6 | Docs: README, pack, ADR 0004 | S1–S14 | `f0f25ec` |
+| T4 | Unit tests: acceptance, the five refusals, the emitted controller and use case | S8–S13 | `8111842` |
+| T5 | CI: the generated-project job creates one resource | S14 | `0720ed9` |
+| T6 | Docs: README, pack, ADR 0004 | S1–S14 | `8824b8d` |
 
 ## Log
 
@@ -47,3 +47,34 @@ Specification: issue #12 (`[UPDATE] 7. resource-create emitter`) plus the decisi
 **L3.** Refusal codes added by this slice: `ambiguous-conflict-error`, `incomplete-create-body`, `missing-conflict-error`, `unexpected-conflict-error`, `unsupported-generated-field`. `unsupported-pattern` stays, because the contract can name a pattern this build has no emitter for; with four of four emitted no valid document reaches it, so its test fabricates `siren-list` instead of mutating a real document.
 
 **L4.** Verification and delivery evidence are appended at the `T6` delivery record.
+
+**L5.** Slice boundary. The slice is 778 changed lines in 12 files across four
+commits, past the ~400-line guidance. It stays one pull request: a create route is
+one behavior, and splitting the view from its templates from its tests would land a
+pull request whose new refusal codes nothing exercises. The boundary is recorded
+here, as the guidance asks, and the delivery shape is chosen at publication.
+
+**L6.** Verification, run against the working tree that produced `8111842`:
+
+- `npm test`: 11 suites, 144 tests green. `npx tsc --noEmit` clean.
+- Generated project: `init` plus five documents (`get-product`,
+  `getProductDetails`, `set-product-active`, `list-products`, `create-product`) in
+  `/tmp/ev12/product-api`. `npm run typecheck`, `npm test` and `npm run build` all
+  exit 0; 8 suites, 35 tests, up from 31 before this slice. The create route writes
+  five files, patches its module and the status map, and leaves `src/app.module.ts`
+  unchanged because the module was already registered.
+- Differential against `ffdc414`: the four documents of the three earlier patterns
+  emit **byte-identical** trees, `diff -r` reporting zero lines. The controller
+  template gained a branch this slice, and the branch is invisible to a route
+  without a body and without a query grammar.
+- RED probe on the conflict check: making the unique check stop answering turns the
+  generated e2e red (`Expected: 409`, `Received: 201`, one failed, three passed,
+  exit 1); restoring the check returns four of four, exit 0. The probe answers the
+  question the unit tests cannot: the generated test fails when the generated
+  behavior breaks.
+- `docs-guard`: exit 0, source and documentation changed together.
+
+**L7.** The five refusals are exercised by name in `test/unit/endpoint-view.test.ts`,
+and the emitted text is pinned in `test/unit/endpoint-emit.test.ts`. The generated
+e2e pins the four stories, including 201, which needs no decorator: a change to
+Nest's default for `POST` would fail the generated test rather than the emitter.
