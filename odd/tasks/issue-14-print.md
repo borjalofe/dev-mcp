@@ -88,3 +88,25 @@ bug, and the refactor, the report and the tests that pin them are one behavior: 
 carrying the report alone would ship a `--print` whose promise no test holds, and a PR
 carrying the refactor alone would ship a split with no consumer. Delivery shape: one
 branch, one PR, `Closes #14`.
+
+L13. Independent verification (`gentle-ai-verify`, task `mxgjlk5f-5-f0zt`) over
+`74a7419`/`8347c53`: S1-S5 met, no BLOCKER, two advisories. It reproduced `--print`
+(exit 0, nine writes, two patches with their lines, project hashes identical after),
+two runs byte-identical, the dry run's paths against the real run's writes and patches,
+the post-run answer (`0 files to write, 0 patches, 10 files unchanged`) with a real
+rerun listing the same ten paths, three refusal probes with stderr byte-identical to
+the real run and the project unchanged after both, and its own differential against
+`cdd682e` (`git archive` + build): `diff -r` exit 0, zero lines, 45 files. Also:
+`tsc --noEmit` clean, 12 suites / 154 tests green, and the printed `+` lines equal the
+lines the run inserted modulo indentation, including the second-endpoint case where
+the held entries are not reported at all.
+
+L14. Advisories and what happened to them. (a) When no status code is pending,
+`error-status.ts` is left out of both the report and the run's `unchanged` list; both
+consumers agree, so S3 holds, but the report is complete only for the resolved files
+plus the probed patch targets. It is not changed here: S2 forbids changing what a real
+run emits, and the run's `unchanged` list is the thing to change first. Recorded as a
+follow-up, not a fix. (b) The `file-conflict` refusal was covered at runtime but not
+pinned by a test, so it gained one: the same document with a field type changed keeps
+the paths and changes the bytes, and the dry run and the real run must answer with the
+same refusal and leave the project byte-identical.

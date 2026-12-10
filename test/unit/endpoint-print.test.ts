@@ -192,4 +192,39 @@ describe("add endpoint --print", () => {
     expect(printed.refusal).toBe("not-generated");
     expect(printed.message).toBe(emitted.message);
   });
+
+  it("refuses a file another endpoint owns, as a real run does", async () => {
+    const dir = await freshProject();
+    const emitted = await runAddEndpoint(example(), { dir });
+    expect(emitted.ok).toBe(true);
+
+    // Same document, same paths, different bytes: the generated entity no longer
+    // matches, so the file belongs to a different endpoint and neither consumer
+    // may overwrite it.
+    const base = example();
+    const changed: EndpointDocument = {
+      ...base,
+      endpoint: {
+        ...base.endpoint,
+        resource: {
+          ...base.endpoint.resource,
+          fields: base.endpoint.resource.fields.map((field, index) =>
+            index === 1 ? { ...field, type: "number" as const } : field,
+          ),
+        },
+      },
+    };
+
+    const before = await snapshot(dir);
+    const printed = await printEndpointPlan(changed, { dir });
+    const real = await runAddEndpoint(changed, { dir });
+
+    expect(printed).toEqual(real);
+    expect(printed.ok).toBe(false);
+    if (printed.ok) {
+      return;
+    }
+    expect(printed.refusal).toBe("file-conflict");
+    expect(await snapshot(dir)).toEqual(before);
+  });
 });
