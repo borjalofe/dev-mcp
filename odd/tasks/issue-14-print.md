@@ -110,3 +110,15 @@ follow-up, not a fix. (b) The `file-conflict` refusal was covered at runtime but
 pinned by a test, so it gained one: the same document with a field type changed keeps
 the paths and changes the bytes, and the dry run and the real run must answer with the
 same refusal and leave the project byte-identical.
+
+L15. Native review: due (tier `high`, 872 lines, four lenses, lineage
+`review-f6dfefa74e87f2d2`, target `sha256:1dcd90c2...`). START froze the authority
+after 132s; the reviewer group returned no verdict - `nan/mimo-v2.6-flash` exhausted
+its 20.246-token output budget on reasoning before answering `review-resilience`
+(`stopReason: length`, `output: 20246`, `reasoning: 20246`, 603s, zero prepared and
+zero submitted reviewers). Fifth lineage in this repository with that failure; the
+reviewer model and its ceiling are human-owned configuration. The human chose to
+disable the review switch for this clone rather than retry the same settings, so the
+lineage stays without a verdict and the independent verification in L13 is the
+evidence for this slice. Disposition recorded on issue 14 (comment 7585658029), PR
+#32 opened with `Closes #14`, and the delivery shape stays one branch and one PR.
