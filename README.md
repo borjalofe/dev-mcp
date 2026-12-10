@@ -4,10 +4,12 @@ A Model Context Protocol server that generates REST endpoints for NestJS project
 
 ## Status
 
-**Nothing is published.** Two commands exist: `dev-mcp init` generates the project
-skeleton, and `dev-mcp add endpoint` emits one endpoint into a project `init`
-created. All four patterns have an emitter: `individual-query`,
-`collection-query`, `field-update` and `resource-create`.
+**Nothing is published.** Two operations exist: `init` generates the project
+skeleton, and `add endpoint` emits one endpoint into a project `init` created. All
+four patterns have an emitter: `individual-query`, `collection-query`,
+`field-update` and `resource-create`. Both operations are reachable two ways: as
+`dev-mcp init` and `dev-mcp add endpoint` from a terminal, and as the `init` and
+`add_endpoint` MCP tools over stdio from a client.
 
 This repository contains the package manifest with the pinned dependency matrix, the
 strict TypeScript configuration, the test harness, the CI gate, the endpoint
@@ -237,6 +239,59 @@ Refusals, all of them before any write:
 The refusal names the reason instead of guessing, and none of them leaves a partial
 write behind: created files are removed and patched files are restored.
 
+## The MCP server
+
+```text
+dev-mcp serve
+```
+
+That is the whole configuration: the server speaks MCP over stdio to the client
+that spawned it, holds no state and listens on no port. Register it the way the
+client documents a stdio server, for example:
+
+```json
+{
+  "mcpServers": {
+    "dev-mcp": {
+      "command": "npx",
+      "args": ["@borjalofe/dev-mcp", "serve"]
+    }
+  }
+}
+```
+
+Two tools are offered, and they are the two commands with names instead of flags:
+
+| Tool | Argument | CLI option | Default |
+| --- | --- | --- | --- |
+| `init` | `name` (required) | `--name` | none |
+| | `dir` | `--dir` | `.` |
+| | `versionHeader` | `--version-header` | `X-API-Version` |
+| `add_endpoint` | `documentPath` (required) | the positional `<document.json>` | none |
+| | `dir` | `--dir` | `.` |
+| | `print` | `--print` | `false` |
+
+A caller passes the path and the server reads the document: a tool argument is not
+a place to paste a whole contract. The two defaults are the parser's, not the
+schema's - the name and header patterns and the default header come from the same
+constants the CLI reads - so a call the schema accepts is a call the CLI would
+accept. A test asserts that field by field.
+
+A tool result is the report the CLI prints, as text: the same words, the same
+order, the same paths. A refusal comes back as an error result carrying the same
+sentence, so a client that surfaces the message shows what a terminal user would
+read. `print: true` answers the plan `--print` answers and writes nothing.
+
+The parity test runs both front ends against the same document - an MCP `Client`
+over a linked transport on one side, the CLI's own `main` with captured streams on
+the other - and compares the report and every byte of the two projects. The transport
+the test links is the SDK's in-memory pair; `dev-mcp serve` connects the same
+server to stdio, which is a pipe rather than a behavior.
+
+Unlike a terminal command, a tool takes an absolute path more often than a relative
+one: `dir` and `documentPath` resolve against the server's working directory, which
+is the directory the client spawned it in.
+
 ## Adding an endpoint to an existing module
 
 Every generated TypeScript file starts with this line:
@@ -302,12 +357,15 @@ Two jobs are required status checks on `main`, and a third is advisory:
 ## Layout
 
 ```text
-src/index.ts             public entry point: the contract loader, the init generator and their types
+src/index.ts             public entry point: the contract loader, the operations, the MCP server and their types
 src/contract/            the schema, the structural gate and the semantic checks
+src/core/                the two operations and the report they answer with, shared by both front ends
 src/init/                the init arguments, the emitted path list and the generator
 src/endpoint/            the endpoint arguments, the view model, the file plan and the emitter
 src/module/              the generated header, the marker regions and the marker patch
-src/cli.ts               the dev-mcp binary
+src/cli/                 the terminal front end: argv in, text and an exit code out
+src/cli.ts               the dev-mcp binary, which forwards process to the front end
+src/mcp/                 the two operations as MCP tools, and the stdio entry that serves them
 src/docs-guard/          the documentation rule and its command line entry
 templates/init/          the Handlebars template set init renders, shipped in the package
 templates/endpoint/      the templates one endpoint renders, shipped in the package
