@@ -8,8 +8,13 @@
 
 export const DEFAULT_VERSION_HEADER = "X-API-Version";
 
-const PACKAGE_NAME = /^[a-z0-9][a-z0-9._-]*$/;
-const HEADER_NAME = /^[A-Za-z][A-Za-z0-9-]*$/;
+/**
+ * The two rules a value has to satisfy, exported so the MCP tool schema mirrors
+ * the CLI instead of restating it: a second copy of a validator is a second
+ * answer to the same question.
+ */
+export const PACKAGE_NAME = /^[a-z0-9][a-z0-9._-]*$/;
+export const HEADER_NAME = /^[A-Za-z][A-Za-z0-9-]*$/;
 
 export type InitArgs = {
   name: string;

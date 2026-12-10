@@ -10,8 +10,13 @@
  *
  * Emission is exported as the two pieces it is made of: `runAddEndpoint` writes an
  * endpoint into a project, and the pure `buildView` plus `planEndpointFiles` answer
- * what it would write without touching a filesystem. The MCP server arrives in a
- * later work unit.
+ * what it would write without touching a filesystem.
+ *
+ * The two operations a front end performs are exported as `initOperation` and
+ * `addEndpointOperation`: they take the same values the CLI parses and return the
+ * lines the CLI prints, so a program that wants them does not have to drive a
+ * terminal. `createMcpServer` is the same pair as MCP tools, for a caller that
+ * owns the transport.
  */
 
 export type {
@@ -59,6 +64,14 @@ export type { RegionEdit } from "./module/markers.js";
 export { insertBetweenAllMarkers } from "./module/markers.js";
 export type { AddEndpointArgs, AddEndpointArgsResult } from "./endpoint/args.js";
 export { parseAddEndpointArgs } from "./endpoint/args.js";
+export type {
+  AddEndpointOutcome,
+  AddEndpointRequest,
+  InitOutcome,
+  InitRequest,
+} from "./core/operations.js";
+export { addEndpointOperation, initOperation } from "./core/operations.js";
+export { createMcpServer } from "./mcp/server.js";
 export type { EndpointFile } from "./endpoint/plan.js";
 export { planEndpointFiles } from "./endpoint/plan.js";
 export type { EmitRefusal, EmitResult } from "./endpoint/run.js";
