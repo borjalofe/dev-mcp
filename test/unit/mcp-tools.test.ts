@@ -22,7 +22,12 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
 import { main, usage } from "../../src/cli/main.js";
 import { parseAddEndpointArgs } from "../../src/endpoint/args.js";
-import { DEFAULT_VERSION_HEADER, HEADER_NAME, parseInitArgs } from "../../src/init/args.js";
+import {
+  DEFAULT_VERSION_HEADER,
+  HEADER_NAME,
+  PACKAGE_NAME,
+  parseInitArgs,
+} from "../../src/init/args.js";
 import { createMcpServer } from "../../src/mcp/server.js";
 
 const examples = resolve(dirname(fileURLToPath(import.meta.url)), "../../docs/proposals/examples/v1");
@@ -281,6 +286,11 @@ describe("the CLI report before the two front ends shared one module", () => {
       err: "",
     });
     expect(await cli([])).toEqual({ code: 0, out: usage, err: "" });
+
+    // The one documented change to the CLI's output: the usage block names the
+    // command that serves the same two operations over MCP.
+    expect(usage).toContain("  dev-mcp serve");
+    expect(usage).toContain("serve runs the same two operations as MCP tools over stdio");
     expect(await cli(["wat"])).toEqual({ code: 1, out: usage, err: "" });
     expect(await cli(["init", "--name", "Bad_Name"])).toEqual({
       code: 2,
@@ -373,6 +383,9 @@ describe("the tool schemas against the CLI options", () => {
     expect(properties.name?.type).toBe("string");
     expect(properties.dir?.type).toBe("string");
     expect(properties.versionHeader?.type).toBe("string");
+    // Both patterns are the parser's, so the schema refuses and accepts the same
+    // names and headers the CLI does.
+    expect(properties.name?.pattern).toBe(PACKAGE_NAME.source);
     expect(properties.versionHeader?.pattern).toBe(HEADER_NAME.source);
 
     if (!parsed.ok) {

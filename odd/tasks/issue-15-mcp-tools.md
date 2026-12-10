@@ -68,10 +68,16 @@ CLI at all.
 
 L4. One deliberate change to the CLI's output: the usage block now documents
 `dev-mcp serve`. Differential against `5f3c1a6` (a detached worktree with the current
-`node_modules` linked in, `dist/` built there): 13 cases, all exit codes equal, the
-`init` + endpoint trees byte-identical across 56 files, and the only differing bytes
-are the two added usage blocks. Everything else is path-identical after normalizing
-the sandbox root.
+`node_modules` linked in, `dist/` built there), 13 invocations: every exit code
+equal, and the two projects byte-identical - 56 files across the `app` project (a
+`init` plus two endpoint documents) and the `app2` project (`init` with
+`--version-header X-Custom-Version`). Five outputs differ, each only by the added
+usage block: `dev-mcp serve` on one line and the paragraph below it. The three cases
+whose message names the sandbox root are identical after normalizing that root. The
+independent verifier repeated the comparison with its own case set and its own
+baseline build: 13 invocations, all exit codes equal, trees byte-identical, the same
+five usage differences, each exactly +96 bytes, nothing else. The usage change is
+pinned by an assertion in the CLI test, not only by this note.
 
 L5. The parity test found a real defect in the first draft: `reasonOf` used
 `instanceof Error`, which is false for a `node:fs` error reaching code in another
@@ -92,3 +98,25 @@ answers - needs both front ends in the same review: a PR with only the extractio
 ships a refactor with no consumer, and a PR with only the server ships a server whose
 parity is asserted against code the reviewer cannot see. The two decisions are
 recorded separately (ADR core.006 and core.007) so each can be reviewed on its own.
+
+L8. Independent verification (`gentle-ai-verify`, task `mxhjcioa-6-rkup`): S1-S5 met,
+no blocker, no defect, two advisories.
+- S1 met: one core imported by both front ends, stdio over the built `dist/cli.js`
+  reproduced by hand with a real `StdioClientTransport`.
+- S2 met: `src/mcp` imports nothing but `StdioServerTransport`; no HTTP, no state.
+- S3 met: the parity suite uses a real SDK `Client` and the CLI's own `main`, and the
+  verifier reproduced parity over real stdio against the built binary.
+- S4 met with an advisory: the schema test asserted `versionHeader.pattern` but not
+  `name.pattern`. Fixed here - both patterns are asserted against the exported ones.
+  The verifier independently probed the live schema and saw the pattern present, so
+  the gap was coverage, not behavior.
+- S5 met locally (one branch, two Conventional Commits); PR existence was not
+  verifiable offline, which is expected before the push.
+Advisories carried and their outcome:
+- (a) `name.pattern` not asserted -> fixed, and the usage change is now asserted too,
+  so the one deliberate output delta is a pinned behavior instead of a note in this
+  Log.
+- (b) This Log claimed 56 byte-identical files without saying what they were; the
+  verifier's smaller case set produced 30 per project and could not reproduce the
+  number. L4 now names the two projects and the invocation set, so the claim can be
+  reproduced.
