@@ -199,3 +199,11 @@ All three were restored from the backup, and `md5sum .github/workflows/release.y
 answered `2a12d6b9f7709602ef1ec512004457ef` after every restore and at the end, so no
 assertion was weakened and the handoff file is byte-identical to the one the
 verifier read.
+
+L6. The work unit is one commit, `4ce9881`, 816 authored lines, past the
+~400-line slice. It ships as one pull request: the workflow alone would add a release
+path with no recorded decision, since the ADR and the README section are how a
+maintainer learns that the first publish is theirs and where the trusted publisher
+entry lives, and the docs-guard rule pairs a source change with the documents that
+describe it. The review-heavy part is 427 lines of workflow and TypeScript with 22
+tests; the rest is the ADR, the README section and this trace.
