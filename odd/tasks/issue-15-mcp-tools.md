@@ -22,13 +22,13 @@ unit." (Trace)
 
 | Id | What | Spec | Route | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | Extract the two operations into one core module; the CLI becomes a front end over it | S1 | inline | one work unit |
-| T2 | MCP server with the two tools, schemas mirroring the CLI options, over stdio, reached by `dev-mcp serve` | S1 | inline | one work unit |
-| T3 | Test: the same document through an MCP client and through the CLI gives the same lines and the same tree, refusals included | S3 | inline | one work unit |
-| T4 | Compare each tool schema with the CLI option it mirrors, field by field | S4 | inline | one work unit |
-| T5 | Pin the CLI's output measured on `5f3c1a6` so the refactor is provably behavior-preserving | S3 | inline | one work unit |
-| T6 | Documentation: README MCP section, ADR core.006, usage text, public exports | S1 | inline | one work unit |
-| T7 | Checks: `tsc --noEmit`, full suite, differential against `5f3c1a6`, docs guard | S3/S4 | inline | one work unit |
+| T1 | Extract the two operations into one core module; the CLI becomes a front end over it | S1 | inline | db81cea |
+| T2 | MCP server with the two tools, schemas mirroring the CLI options, over stdio, reached by `dev-mcp serve` | S1 | inline | db81cea |
+| T3 | Test: the same document through an MCP client and through the CLI gives the same lines and the same tree, refusals included | S3 | inline | db81cea |
+| T4 | Compare each tool schema with the CLI option it mirrors, field by field | S4 | inline | db81cea, 7aabfca |
+| T5 | Pin the CLI's output measured on `5f3c1a6` so the refactor is provably behavior-preserving | S3 | inline | db81cea, 7aabfca |
+| T6 | Documentation: README MCP section, ADR core.006, ADR core.007, usage text, public exports | S1 | inline | e8aa83a |
+| T7 | Checks: `tsc --noEmit`, full suite, differential against `5f3c1a6`, docs guard, independent verification | S3/S4 | inline | db81cea, 7aabfca |
 
 ## Log
 
@@ -120,3 +120,48 @@ Advisories carried and their outcome:
   verifier's smaller case set produced 30 per project and could not reproduce the
   number. L4 now names the two projects and the invocation set, so the claim can be
   reproduced.
+
+L9. Native review verdict: **approved**. Lineage `review-4f20dd723dcd8ffe`, target
+`sha256:648171507c9f0122afd4789fef6c27365a637f464b7ecab462f9b4da08fa640e`, frozen
+tier `high` from the same escalation (item 3) that assess applied, 12 paths,
+`5f3c1a6..7aabfca`, lenses risk, readability and reliability. Three reviewer runs
+completed - `nan/glm5.3-flash` (risk, 11 000 ms, 10 640 output tokens),
+`nan/qwen3.8-flash` (readability, 372 s, 47 150 output tokens) and
+`nan/glm5.3-flash` (reliability, 326 s, 40 551 output tokens) - where the six
+previous lineages on this repository ended in `reviewer-empty-output`. The
+acknowledgement was executed once and the authority is burned; delivery follows
+ordinary repository policy.
+
+Eight advisory findings came with the approval. None of them opened a correction,
+none reopens this review, and they are recorded here as later work rather than as
+changes to this candidate:
+
+- R2-001 (readability, WARNING, `src/core/operations.ts:38-40`): the operation
+  outcome exposes structured listings beside the authoritative lines, but both front
+  ends use only the lines and no test compares the listings, so they duplicate truth.
+- R2-002 (readability, WARNING, `docs/adr/0007-mcp-over-stdio.md:31-32`): the ADR and
+  README say the defaults come from the parser, yet the schema literalizes `"."` and
+  `false` instead of sourcing them from a shared constant.
+- R2-003 (readability, WARNING, `src/cli/main.ts:44`): the moved usage sentence says
+  this build emits `individual-query` while the README says all four patterns have an
+  emitter; the contradiction predates this slice.
+- R2-004 (readability, SUGGESTION, `src/mcp/server.ts:57`): the schema's
+  human-readable validation explanations are separate from the parser's sentences and
+  the parity test checks patterns and defaults but not those messages.
+- R3-init-refusal-uncovered (reliability, WARNING, `src/core/operations.ts:81-83`): no
+  automated test reaches `initOperation`'s refusal branch or its CLI rendering, and the
+  MCP-side init refusal is untested too.
+- R3-serve-ignores-extra-args (reliability, SUGGESTION, `src/cli/main.ts:99-102`):
+  `serve` neither parses nor refuses trailing arguments, so `dev-mcp serve --help`
+  starts the server and waits on stdin.
+- R3-stdio-entry-untested (reliability, WARNING, `src/mcp/main.ts:14-16`): the parity
+  tests reach `createMcpServer` over the in-memory pair; nothing exercises
+  `runStdioServer` or the `serve` branch, so a regression in the wiring would pass CI.
+- R3-tool-args-silently-stripped (reliability, WARNING, `src/mcp/server.ts:52-66`): the
+  SDK parses tool arguments with a non-strict object from the schema shape, so a
+  misspelled field such as `verionHeader` is stripped and the tool proceeds with the
+  default.
+
+The two findings that describe a real gap rather than a wording risk are
+`R3-init-refusal-uncovered` and `R3-tool-args-silently-stripped`; both want their own
+candidate and their own review, not an extension of this one after its receipt stands.
