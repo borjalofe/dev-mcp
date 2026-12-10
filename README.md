@@ -108,10 +108,39 @@ dev-mcp add endpoint <document.json> [--dir <path>] [--print]
 
 The document goes through the same gate every command uses: the JSON Schema first,
 then the rules the schema cannot express, and each violation is printed with its
-pointer and one sentence. A refused document writes nothing. `--print` answers the
-question an author asks first, which files this document would produce, and writes
-nothing either. An unreadable path exits `2`; a document that fails the gate exits
-`1`.
+pointer and one sentence. A refused document writes nothing. An unreadable path
+exits `2`; a document that fails the gate exits `1`.
+
+`--print` answers the question an author asks first, and answers it in the words
+the run itself uses:
+
+```text
+$ dev-mcp add endpoint docs/proposals/examples/v1/get-product.endpoint.json --print
+getProduct: 9 files to write, 2 patches, 0 files unchanged in ./product-api
+  written src/products/adapters/in-memory-product.repository.ts
+  written src/products/domain/product.entity.ts
+  written src/products/dto/get-product.dto.ts
+  written src/products/get-product.controller.ts
+  written src/products/get-product.errors.ts
+  written src/products/ports/product.repository.ts
+  written src/products/products.module.ts
+  written src/products/use-cases/get-product.use-case.ts
+  written test/get-product.e2e-spec.ts
+  patched src/common/errors/error-status.ts
+    + PRODUCT_NOT_FOUND: 404,
+  patched src/app.module.ts
+    + import { ProductsModule } from "./products/products.module.js";
+    + ProductsModule,
+--print wrote nothing.
+```
+
+The verbs are the run's three verbs, and the `+` lines are the lines the markers
+would receive, so both outputs read side by side. It also refuses what a real run
+refuses, because it makes the same decision: a directory `init` did not create, a
+module this tool did not write, a file another endpoint already owns, a version the
+project does not serve. It reports what is still missing rather than what the
+document names, so running it twice answers the second time with `0 files to
+write, 0 patches`.
 
 For one endpoint on the `product` resource, whichever emitted pattern the document
 names, the run creates nine files:

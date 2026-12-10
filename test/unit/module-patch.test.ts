@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { EMITTED_PATHS } from "../../src/init/plan.js";
 import { runInit } from "../../src/init/run.js";
-import { GENERATED_HEADER, markerEnd, markerStart } from "../../src/module/markers.js";
+import { GENERATED_HEADER, applyRegionEdits, markerEnd, markerStart, type RegionEdit } from "../../src/module/markers.js";
 import { patchModule } from "../../src/module/patch.js";
 
 const moduleBody = [
@@ -203,6 +203,52 @@ describe("patchModule insertion", () => {
     expect(afterSecond).toBe(afterFirst);
     expect(afterSecond.split("provide: ProductRepository,")).toHaveLength(2);
     expect(await readdir(workspace)).toEqual(["app.module.ts"]);
+  });
+});
+
+describe("applyRegionEdits", () => {
+  const controllers: RegionEdit = { region: "controllers", lines: ["ProductController,"] };
+  const providers: RegionEdit = { region: "providers", lines: insertedProvider };
+
+  it("reports the entries the text does not hold yet, and the text it would produce", () => {
+    const applied = applyRegionEdits(moduleBody, [controllers, providers]);
+
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) {
+      return;
+    }
+    expect(applied.changed).toBe(true);
+    expect(applied.inserted).toEqual([controllers, providers]);
+    expect(applied.text).toContain(`    ${markerStart("controllers")}\n    ProductController,`);
+  });
+
+  it("leaves an entry the file already holds out of the report", () => {
+    const once = applyRegionEdits(moduleBody, [controllers, providers]);
+    expect(once.ok).toBe(true);
+    if (!once.ok) {
+      return;
+    }
+
+    const again = applyRegionEdits(once.text, [controllers, providers]);
+
+    expect(again.ok).toBe(true);
+    if (!again.ok) {
+      return;
+    }
+    expect(again.changed).toBe(false);
+    expect(again.inserted).toEqual([]);
+    expect(again.text).toBe(once.text);
+  });
+
+  it("names the region whose markers are missing instead of reporting a change", () => {
+    const applied = applyRegionEdits(`export class AppModule {}\n`, [providers]);
+
+    expect(applied.ok).toBe(false);
+    if (applied.ok) {
+      return;
+    }
+    expect(applied.region).toBe("providers");
+    expect(applied.missing).toEqual([markerStart("providers"), markerEnd("providers")]);
   });
 });
 

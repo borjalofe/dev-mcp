@@ -109,6 +109,16 @@ export type EditsResult =
   | { ok: true; text: string; changed: boolean }
   | { ok: false; region: MarkerRegion; missing: string[] };
 
+export type EditsApplied =
+  | {
+      ok: true;
+      text: string;
+      changed: boolean;
+      /** The edits this text did not already hold, in the order they landed. */
+      inserted: readonly RegionEdit[];
+    }
+  | { ok: false; region: MarkerRegion; missing: string[] };
+
 /**
  * Applies several region edits to one text, in order, without touching a file.
  *
@@ -121,8 +131,29 @@ export function insertBetweenAllMarkers(
   text: string,
   edits: readonly RegionEdit[],
 ): EditsResult {
+  const applied = applyRegionEdits(text, edits);
+  if (!applied.ok) {
+    return applied;
+  }
+
+  return { ok: true, text: applied.text, changed: applied.changed };
+}
+
+/**
+ * The same insertion, reporting which edits were still missing.
+ *
+ * A dry run has to answer what a write would change, not what the caller asked
+ * for: a second endpoint on the same resource names entries the module already
+ * holds, and reporting those as changes would be a plan the run does not carry
+ * out. Both questions therefore come out of one insertion, and the answer cannot
+ * drift from the writer.
+ */
+export function applyRegionEdits(
+  text: string,
+  edits: readonly RegionEdit[],
+): EditsApplied {
   let next = text;
-  let changed = false;
+  const inserted: RegionEdit[] = [];
 
   for (const edit of edits) {
     const insertion = insertBetweenMarkers(next, edit.region, [...edit.lines]);
@@ -130,10 +161,12 @@ export function insertBetweenAllMarkers(
       return { ok: false, region: edit.region, missing: insertion.missing };
     }
     next = insertion.text;
-    changed = changed || insertion.inserted;
+    if (insertion.inserted) {
+      inserted.push(edit);
+    }
   }
 
-  return { ok: true, text: next, changed };
+  return { ok: true, text: next, changed: inserted.length > 0, inserted };
 }
 
 function containsBlock(haystack: string[], needle: string[]): boolean {
