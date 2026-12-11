@@ -207,3 +207,28 @@ maintainer learns that the first publish is theirs and where the trusted publish
 entry lives, and the docs-guard rule pairs a source change with the documents that
 describe it. The review-heavy part is 427 lines of workflow and TypeScript with 22
 tests; the rest is the ADR, the README section and this trace.
+
+L7. The second independent verification answered S1-S5 met with no blocking defect and
+found two assertions weaker than they looked. `test/unit/release-workflow.test.ts`
+checked that `tags: ["v*"]` was present, so adding `branches: [main]` under the same
+trigger left all eleven tests green; the verifier reproduced it. It also matched
+`^\s*run:.*--provenance`, which `run: npm publish ${{ env.FLAGS }}` satisfies. The
+trigger assertion now matches the whole block against the comment-stripped file, up to
+`permissions:`, and the publish step must be exactly `run: npm publish`. Both mutations
+now fail: adding `branches: [main]` gives `Tests: 2 failed, 9 passed`, and pointing the
+step at a variable gives `Tests: 1 failed, 10 passed`, with
+`md5sum .github/workflows/release.yml` back to `2a12d6b9f7709602ef1ec512004457ef` after
+each restore. A dead assertion (an intersection that can never fail alone) was removed,
+and the `.nvmrc` pin keeps the `>= 22.14` floor instead of the literal `22.23.5`.
+
+The verifier also heard `usage: node dist/release/cli.js <tag>` on stderr during
+`npm test`: importing `src/release/cli.ts` ran the command with the host's argv. The
+entry now runs only when `process.argv[1]` resolves to its own file, so importing it
+for the tests has no side effects, and `node dist/release/cli.js v0.1.0` still answers
+exit 0 with `releasing 0.1.0 from tag v0.1.0`.
+
+One independent observation, pre-existing and outside this unit: `test/unit/mcp-tools.test.ts`
+takes 17-25 seconds and its heaviest test has a 5-second limit, so it fails on a loaded
+machine (`Exceeded timeout of 5000 ms`, once followed by `ENOTEMPTY` while the temp
+directory was removed). It passed on the quiet reruns and inside the full suite. That
+belongs to a future candidate, not here.

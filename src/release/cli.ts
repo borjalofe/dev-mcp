@@ -1,4 +1,6 @@
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { checkReleaseTag, type TagVerdict } from "./tag.js";
 
@@ -69,4 +71,10 @@ async function main(argv: string[]): Promise<number> {
   return run(argv, version, io);
 }
 
-process.exitCode = await main(process.argv.slice(2));
+// Only the entry point runs the command. Importing this module to test `run` must
+// not print a usage line or set the host's exit code, which is what an unguarded
+// top-level call did.
+const invoked = process.argv[1];
+if (invoked !== undefined && resolve(invoked) === fileURLToPath(import.meta.url)) {
+  process.exitCode = await main(process.argv.slice(2));
+}

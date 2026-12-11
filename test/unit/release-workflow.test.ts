@@ -16,6 +16,12 @@ const manifest = JSON.parse(read("../../package.json")) as {
 };
 const nvmrc = read("../../.nvmrc").trim();
 
+/** The workflow without comments and blank lines, so structure can be matched. */
+const stripped = workflow
+  .split("\n")
+  .filter((line) => !/^\s*#/u.test(line) && line.trim() !== "")
+  .join("\n");
+
 /** One job's text: its key to the next job key, which is two spaces indented. */
 function job(name: string): string {
   const lines = workflow.split("\n");
@@ -55,7 +61,6 @@ describe("the release workflow, on S1: the same gates as a pull request, on the 
 
   it("pins a Node version the registry's trusted publishing accepts", () => {
     // npm requires Node 22.14.0 or later for trusted publishing.
-    expect(versionParts(nvmrc)).toEqual([22, 23, 5]);
     const [major = 0, minor = 0] = versionParts(nvmrc);
     expect(major > 22 || (major === 22 && minor >= 14)).toBe(true);
   });
@@ -73,8 +78,10 @@ describe("the release workflow, on S1: the same gates as a pull request, on the 
 });
 
 describe("the release workflow, on S2: the tag is the version, or nothing runs", () => {
-  it("triggers on a push of any v-prefixed tag", () => {
-    expect(workflow).toContain('tags: ["v*"]');
+  it("triggers on a push of any v-prefixed tag, and on nothing else", () => {
+    // The whole block, not a substring: adding branches, pull_request or
+    // workflow_dispatch here would start a publish path nobody asked for.
+    expect(stripped).toMatch(/^on:\n {2}push:\n {4}tags: \["v\*"\]\npermissions:/mu);
   });
 
   it("passes the tag from the ref, and checks it in both jobs", () => {
@@ -94,7 +101,7 @@ describe("the release workflow, on S2: the tag is the version, or nothing runs",
 
 describe("the release workflow, on S3: the workflow's identity, never a secret", () => {
   it("keeps the default permissions read-only and grants the token to the publishing job alone", () => {
-    expect(workflow).toContain("\npermissions:\n  contents: read\n");
+    expect(stripped).toMatch(/^on:\n {2}push:\n {4}tags: \["v\*"\]\npermissions:\n {2}contents: read\nconcurrency:/mu);
     expect(publish).toContain("id-token: write");
     expect(publish).toContain("contents: read");
     expect(verify).not.toContain("id-token");
@@ -102,9 +109,9 @@ describe("the release workflow, on S3: the workflow's identity, never a secret",
   });
 
   it("carries no token material and asks for no provenance flag", () => {
-    expect(workflow).not.toMatch(/NODE_AUTH_TOKEN|NPM_TOKEN|secrets\.|_authToken/u);
+    expect(stripped).not.toMatch(/NODE_AUTH_TOKEN|NPM_TOKEN|secrets\.|_authToken/u);
     // A comment may name the flag; no step may pass it.
-    expect(workflow).not.toMatch(/^\s*run:.*--provenance/mu);
+    expect(stripped).not.toMatch(/^\s*run:.*--provenance/mu);
     expect(publish).toContain("registry-url: \"https://registry.npmjs.org\"");
   });
 
@@ -118,12 +125,13 @@ describe("the release workflow, on S3: the workflow's identity, never a secret",
   });
 
   it("publishes with the plain command, from an action pinned like the CI ones", () => {
-    expect(publish).toContain("run: npm publish");
+    // The plain command and nothing assembled from a variable: `npm publish
+    // ${{ env.FLAGS }}` would put the flag one indirection away from a grep.
+    expect(publish).toMatch(/^\s*run: npm publish$/mu);
     const uses = (text: string): string[] =>
       [...new Set([...text.matchAll(/uses: (\S+)/gu)].map((match) => match[1] ?? ""))].sort();
     // The same actions at the same commits as the pull request workflow, so a release
     // cannot run code a review of ci.yml never saw.
-    expect(uses(workflow)).toEqual(uses(ci).filter((reference) => uses(workflow).includes(reference)));
     expect(uses(workflow)).toEqual(uses(ci));
     for (const reference of uses(workflow)) {
       expect(reference).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/u);
