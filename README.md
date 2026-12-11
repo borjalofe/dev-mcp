@@ -24,6 +24,10 @@ rest of the generator is
 generation contract it narrows is
 [`docs/proposals/mvp-generation-contract.md`](docs/proposals/mvp-generation-contract.md).
 
+The release workflow is in place and no tag has been created, so `0.1.0` is
+available from a checkout and not from the registry. Creating that tag is a human
+step; see [Releasing](#releasing).
+
 Nothing here is a benchmarked guarantee: the numeric limits in the proposals are
 chosen initial defaults.
 
@@ -354,6 +358,69 @@ Two jobs are required status checks on `main`, and a third is advisory:
   needs a network install and the generated project has no lockfile, so a registry
   hiccup must not be able to block every pull request.
 
+A tag push runs the release workflow instead, described below.
+
+## Releasing
+
+Nothing publishes on a merge. A release is a tag, and creating that tag is a human
+decision: no workflow in this repository can create one, and nothing treats a merge
+to `main` as a version.
+
+The first version cannot come from the workflow, and every version after it does.
+The trusted publisher entry lives on the package's page on npmjs.com, and that page
+exists only once the package does, so the first publish is the one a human performs
+from a checkout. A release, in order:
+
+1. Bump `version` in `package.json` and merge it like any other change. The tag is
+   compared against that field, so the bump comes first.
+2. Publish that first version by hand, from a checkout of the merged commit: `npm
+   login` with 2FA, then `npm publish`. This is the only step that creates the
+   package, and the reason the `@borjalofe` scope has to exist on npm for it; today
+   `npm view @borjalofe/dev-mcp version` answers 404.
+3. On npmjs.com, the package's trusted publisher entry names this repository, the
+   workflow filename `release.yml`, and allows a direct publish. The entry is the
+   only place the permission exists; for an entry created after 2026-09-03 npm
+   allows staged publishing by default, and a direct `npm publish` fails with
+   `ENEEDAUTH` until direct publishing is selected.
+4. Every version after the first is released by tag: bump `version`, merge it, tag
+   the merged commit as `v` plus that version, and push the tag. Never a local
+   `npm publish` after the first version, and never a tag before the bump has
+   landed.
+
+The first version is not tagged. A tag for it would run a publish the registry
+already has. No tag, no push and no publish happened in the work unit that added
+this workflow.
+
+The tag push runs [`.github/workflows/release.yml`](.github/workflows/release.yml):
+
+- `verify` runs what a pull request runs - `npm ci`, the type check, the build and
+  the test suite on the Node version from `.nvmrc` - and then checks the tag.
+- `publish` asks for `id-token: write` and runs a plain `npm publish`. npm exchanges
+  the workflow's identity for a credential that lasts one publish, so no
+  `NPM_TOKEN` lives in this repository, no `.npmrc` is committed, and nothing is
+  read from a secret: `actions/setup-node` with `registry-url` writes a runner-side
+  `.npmrc` whose token placeholder is empty, and the OIDC exchange is what replaces
+  it. Because the repository and the package are public, npm also generates the
+  provenance attestation on its own; the publish does not pass `--provenance` for
+  something it already gets. The job
+  installs `npm@^11.5.1` first, which trusted publishing requires and which the
+  Node 22 release does not ship.
+
+The tag check is `node dist/release/cli.js <tag>` over
+[`src/release/tag.ts`](src/release/tag.ts), and it refuses with one sentence:
+
+```text
+the tag "0.1.0" must start with v, as in v0.1.0
+the tag "v0.2.0" does not match version 0.1.0 in package.json
+```
+
+Accepting only `v<version>` is what keeps the registry and the repository in
+agreement: a version on npm always names a version some commit declares. The
+workflow triggers on any `v*` tag, not a well-formed one, so a malformed tag fails
+loudly instead of matching no filter and leaving the impression that something was
+published. The reasoning is in
+[`docs/adr/0008-release-on-a-tag-with-trusted-publishing.md`](docs/adr/0008-release-on-a-tag-with-trusted-publishing.md).
+
 ## Layout
 
 ```text
@@ -366,6 +433,7 @@ src/module/              the generated header, the marker regions and the marker
 src/cli/                 the terminal front end: argv in, text and an exit code out
 src/cli.ts               the dev-mcp binary, which forwards process to the front end
 src/mcp/                 the two operations as MCP tools, and the stdio entry that serves them
+src/release/             the rule that binds a release tag to the version in the manifest
 src/docs-guard/          the documentation rule and its command line entry
 templates/init/          the Handlebars template set init renders, shipped in the package
 templates/endpoint/      the templates one endpoint renders, shipped in the package

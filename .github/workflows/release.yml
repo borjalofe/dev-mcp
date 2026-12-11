@@ -1,0 +1,93 @@
+name: Release
+
+# A release runs from a tag, and the tag is the only thing that authorizes one: a
+# merge to main never publishes. Creating that tag is a human decision, and the tag
+# has to name the version the manifest declares, so the version on the registry is
+# always a version some commit carries. The reasoning, and the step the human takes
+# on npmjs.com before the first publish, are in
+# docs/adr/0008-release-on-a-tag-with-trusted-publishing.md.
+
+on:
+  push:
+    # Any v-prefixed tag starts this workflow rather than only a well-formed one:
+    # a tag the rule refuses has to fail loudly here, not stay silent because its
+    # shape did not match a filter.
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Runs the same gates as the pull request that landed the change. The tag can
+  # point at any commit, so nothing about this job may be inferred from a CI run
+  # that happened earlier: this is the only verification this ref gets.
+  verify:
+    name: verify
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node from .nvmrc
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
+      - name: Test
+        run: npm test
+      - name: The tag is the version in the manifest
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node dist/release/cli.js "$TAG"
+
+  publish:
+    name: publish
+    needs: verify
+    runs-on: ubuntu-24.04
+    # The only job that asks for the OIDC token, and the only one that can reach the
+    # registry. Nothing here reads a token from a secret: npm exchanges this
+    # workflow's identity for a credential that lives for one publish, which is why
+    # no long-lived token exists in this repository.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node from .nvmrc
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          registry-url: "https://registry.npmjs.org"
+      # Trusted publishing needs npm 11.5.1 or later; the Node 22 release this
+      # project pins ships npm 10.9, so the runner upgrades npm instead of the
+      # matrix being loosened to whatever ships a new enough npm.
+      - name: Use an npm CLI that supports trusted publishing
+        run: |
+          npm install --global npm@^11.5.1
+          npm --version
+      - run: npm ci
+      # Derived here rather than taken from the verify job: a release that trusts an
+      # artifact it did not build itself has one more thing to trust.
+      - name: Build
+        run: npm run build
+      - name: The tag is the version in the manifest
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node dist/release/cli.js "$TAG"
+      # Plain `npm publish`, with no token and no --provenance: npm authenticates
+      # with the OIDC token and, because this is a public repository publishing a
+      # public package, generates the provenance attestation on its own.
+      # `prepublishOnly` runs the type check, the build and the tests again, so a
+      # publish never takes the earlier job's word for it.
+      - name: Publish
+        run: npm publish
