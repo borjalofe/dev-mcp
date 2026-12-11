@@ -5,9 +5,11 @@ a terminal command (`dev-mcp init`, `dev-mcp add endpoint`) and as a Model Conte
 Protocol server (`dev-mcp serve`) over stdio. Both front ends answer with the same
 report, and a test compares them byte for byte.
 
-Version `0.1.0` is on npm, published by hand from a checkout. The repository has no
-tag, so `release.yml` has never published anything. Every output below was produced
-by this checkout.
+The package is on npm. Its first version was published by hand from a checkout,
+because the trusted publisher entry lives on the package page and that page exists
+only once the package does; from the first tag on, `release.yml` publishes, with a
+credential the registry issues for one publish. Every output below was produced by
+this checkout.
 
 ## Problem
 
@@ -422,9 +424,9 @@ on the other - and compares the report and every byte of the two projects.
 ### Releasing
 
 A tag authorizes a release, and nothing else does. A merge to `main` never
-publishes, and no workflow in this repository can create a tag. `git tag -l` is
-empty today: `0.1.0` and an earlier `0.0.0-stage` on the registry came from the
-manual step, not from the workflow.
+publishes, and no workflow in this repository can create a tag. The registry holds
+what the manual first publish put there and what tags publish after it; a tag push
+is the only thing that runs the workflow's `publish` job.
 
 A release, in order:
 
@@ -462,11 +464,12 @@ again, and `prepublishOnly` runs the gates a third time: a tag can point at any
 commit, so no earlier CI run is evidence about this ref.
 
 The tag check is `node dist/release/cli.js <tag>` over
-[`src/release/tag.ts`](src/release/tag.ts), and it refuses with one sentence:
+[`src/release/tag.ts`](src/release/tag.ts), and it refuses with one sentence, for
+example:
 
 ```text
-the tag "0.1.0" must start with v, as in v0.1.0
-the tag "v0.2.0" does not match version 0.1.0 in package.json
+the tag "0.2.0" must start with v, as in v0.2.0
+the tag "v0.3.0" does not match version 0.2.0 in package.json
 ```
 
 Accepting only `v<version>` keeps the registry and the repository in agreement: a
@@ -651,9 +654,9 @@ and a review comment about missing docs is easy to defer.
 2. Fix the usage text and pin it. `src/cli/main.ts` still says "this build emits
    individual-query" while four pattern directories exist; derive that sentence
    from `templates/endpoint/` or assert it, so the help cannot lag the templates.
-3. Tag the next version to exercise `release.yml` once. `0.1.0` came from the
-   manual step and no tag exists, so the trusted publisher entry and the publish
-   job have not run end to end.
+3. Tag the next version to exercise `release.yml` once. The first version came from
+   the manual step and no tag has published anything, so the trusted publisher
+   entry and the publish job have not run end to end.
 
 ## License
 

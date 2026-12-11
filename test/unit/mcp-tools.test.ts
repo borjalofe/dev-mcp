@@ -279,10 +279,13 @@ describe("the CLI report before the two front ends shared one module", () => {
   it("answers the version, the usage and the argument errors as it did", async () => {
     const base = await root();
     const app = join(base, "app");
+    const manifest = JSON.parse(
+      await readFile(new URL("../../package.json", import.meta.url), "utf8"),
+    ) as { name: string; version: string };
 
     expect(await cli(["--version"])).toEqual({
       code: 0,
-      out: "@borjalofe/dev-mcp 0.1.0\n",
+      out: `${manifest.name} ${manifest.version}\n`,
       err: "",
     });
     expect(await cli([])).toEqual({ code: 0, out: usage, err: "" });
