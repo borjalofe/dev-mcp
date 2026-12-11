@@ -1,0 +1,56 @@
+name: Security review
+
+# This workflow reviews what a change brings in. It holds no publish authority: no
+# OIDC identity, no registry token and no trusted publisher entry on npmjs, so an
+# author who can open a pull request cannot reach the package through it. The release
+# path stays .github/workflows/release.yml, and the reasoning for both is in
+# docs/adr/0008-release-on-a-tag-with-trusted-publishing.md.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # A lockfile that was clean when it landed is not clean forever: an advisory
+    # published afterwards has to reach this repository without waiting for somebody
+    # to open a pull request. The time is arbitrary; the daily cadence is not.
+    - cron: "17 4 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-review-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  audit:
+    name: audit
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node from .nvmrc
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Refuse a lockfile that brings in a high or critical advisory
+        run: npm audit --audit-level=high
+
+  # Reviews the dependency diff of the pull request itself: the audit job fails on
+  # what the lockfile already contains, this one fails on what the change adds. It
+  # reads the dependency graph through the API and asks for no permission beyond the
+  # read-only token the workflow already sets.
+  dependency-review:
+    name: dependency-review
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Review the dependency diff of this pull request
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
