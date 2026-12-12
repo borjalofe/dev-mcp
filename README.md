@@ -613,10 +613,16 @@ The security review, in
 [`.github/workflows/security-review.yml`](.github/workflows/security-review.yml):
 
 - `audit` runs `npm ci` against the committed lockfile and `npm audit
-  --audit-level=high` on every pull request, on every push to `main` and once a day.
-  The daily run exists because a lockfile that was clean when it landed is not clean
-  forever: an advisory published afterwards has to reach this repository without
-  waiting for somebody to open a pull request.
+  --audit-level=moderate` on every pull request, on every push to `main` and once a
+  day. The daily run exists because a lockfile that was clean when it landed is not
+  clean forever: an advisory published afterwards has to reach this repository without
+  waiting for somebody to open a pull request. It gates at `moderate` because that is
+  the severity the advisories in this tree were published under: `glob` and
+  `minimatch` carried four of them across sixteen dependent packages, and `overrides`
+  in `package.json` pins the patched lines so the tree scans clean instead of the job
+  passing over findings it was never asked about. The decision, and the alternatives
+  that were measured and rejected, are in
+  [ADR 0009](docs/adr/0009-the-audit-gate-and-pinned-dependency-overrides.md).
 - `dependency-review` runs only on pull requests, and fails on what the change adds
   rather than on what the lockfile already contains.
 - Neither job is a required check, and neither holds publish authority. The workflow
