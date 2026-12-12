@@ -571,7 +571,7 @@ On this checkout:
 | --- | --- |
 | `npm run typecheck` | exit `0` |
 | `npm run build` | exit `0` |
-| `npm test` | 15 suites, 186 tests, exit `0` |
+| `npm test` | 16 suites, 200 tests, exit `0` |
 
 What the tests pin, and what each one protects:
 
@@ -591,6 +591,10 @@ What the tests pin, and what each one protects:
 - `test/unit/release-tag.test.ts` covers a mismatch, a missing `v`, a prerelease
   suffix and an empty tag; `release-workflow.test.ts` pins the trigger block and
   the publish command.
+- `test/unit/security-workflow.test.ts` pins what the security review workflow runs
+  on, that every action it uses is pinned to a commit, that it grants no write
+  permission and holds no OIDC identity. Each refusal is its own case, so an edit
+  that reintroduces one fails one test, not the whole file.
 - `test/unit/docs-guard.test.ts` covers the documentation rule below.
 
 CI, in [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
@@ -604,6 +608,22 @@ CI, in [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
   runs its type check, its tests and its build. It needs a network install and the
   generated project has no lockfile, so a registry hiccup must not be able to block
   every pull request.
+
+The security review, in
+[`.github/workflows/security-review.yml`](.github/workflows/security-review.yml):
+
+- `audit` runs `npm ci` against the committed lockfile and `npm audit
+  --audit-level=high` on every pull request, on every push to `main` and once a day.
+  The daily run exists because a lockfile that was clean when it landed is not clean
+  forever: an advisory published afterwards has to reach this repository without
+  waiting for somebody to open a pull request.
+- `dependency-review` runs only on pull requests, and fails on what the change adds
+  rather than on what the lockfile already contains.
+- Neither job is a required check, and neither holds publish authority. The workflow
+  asks for `contents: read` and nothing else: no `id-token`, no token secret, and no
+  trusted publisher entry on npmjs, because an entry is publish authority and the one
+  entry that exists belongs to `release.yml`. Making either job required is a
+  repository setting rather than a file, so it stays a human decision.
 
 The documentation rule: a pull request that changes anything under `src/` must also
 change a path under `docs/` or `README.md`. When the change is invisible to a user,
