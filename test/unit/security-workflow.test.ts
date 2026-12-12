@@ -58,7 +58,7 @@ describe("the security review workflow, on S1: what it runs on, and what it reac
   });
 
   it("audits the lockfile and reviews the dependency diff of a pull request", () => {
-    expect(audit).toContain("run: npm audit --audit-level=high");
+    expect(audit).toContain("run: npm audit --audit-level=moderate");
     expect(review).toContain("fail-on-severity: high");
     expect(pinOf(workflow, "dependency-review-action")).not.toBe("");
   });
@@ -124,7 +124,7 @@ describe("the security review workflow, on S7: one run per ref, and the Node the
 
   it("installs from the committed lockfile before it audits", () => {
     const install = audit.indexOf("run: npm ci");
-    const scanned = audit.indexOf("run: npm audit --audit-level=high");
+    const scanned = audit.indexOf("run: npm audit --audit-level=moderate");
     expect(install >= 0 && install < scanned).toBe(true);
   });
 });
