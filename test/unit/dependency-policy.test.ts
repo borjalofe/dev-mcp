@@ -20,9 +20,14 @@ const read = (relative: string): string => readFileSync(new URL(relative, import
 
 const requireFromHere = createRequire(import.meta.url);
 
+type DependencyMap = Record<string, string>;
+
 type Manifest = {
-  dependencies?: Record<string, string>;
-  overrides?: Record<string, string>;
+  dependencies?: DependencyMap;
+  optionalDependencies?: DependencyMap;
+  peerDependencies?: DependencyMap;
+  devDependencies?: DependencyMap;
+  overrides?: DependencyMap;
 };
 
 type LockEntry = { version?: string; dev?: boolean };
@@ -31,6 +36,11 @@ type Lockfile = { packages?: Record<string, LockEntry> };
 const manifest: Manifest = JSON.parse(read("../../package.json"));
 const lockfile: Lockfile = JSON.parse(read("../../package-lock.json"));
 const overrides = manifest.overrides ?? {};
+
+/** The two packages the overrides pin, and the fields that decide who receives them. */
+const PACKAGES = ["glob", "minimatch"] as const;
+const RUNTIME_FIELDS = ["dependencies", "optionalDependencies", "peerDependencies"] as const;
+const DEVELOPMENT_FIELDS = ["devDependencies"] as const;
 
 /** Every installed instance of one package, at any nesting depth, with its entry. */
 function installed(name: string): LockEntry[] {
@@ -140,14 +150,27 @@ describe("the dependency policy, on issue 41: the advisories are cleared by pins
     }
   });
 
-  it("adds no runtime dependency, because both packages arrive through development tooling", () => {
-    expect(manifest.dependencies ?? {}).not.toHaveProperty("glob");
-    expect(manifest.dependencies ?? {}).not.toHaveProperty("minimatch");
-    for (const name of ["glob", "minimatch"]) {
+});
+
+describe("the runtime fields, on issue 45: nothing shipping to consumers names a pinned package", () => {
+  it("names neither package in a field that reaches a consumer", () => {
+    for (const field of RUNTIME_FIELDS) {
+      for (const name of PACKAGES) {
+        expect(manifest[field] ?? {}).not.toHaveProperty(name);
+      }
+    }
+    // The lockfile agrees: every resolved instance is a development dependency.
+    for (const name of PACKAGES) {
       for (const entry of installed(name)) {
         expect(entry.dev).toBe(true);
       }
     }
+  });
+
+  it("accounts for every dependency field the package carries, so a new one cannot slip past", () => {
+    const accounted = [...RUNTIME_FIELDS, ...DEVELOPMENT_FIELDS] as string[];
+    const carried = Object.keys(manifest).filter((key) => /ependencies$/u.test(key));
+    expect(carried.filter((key) => !accounted.includes(key))).toEqual([]);
   });
 });
 
@@ -185,7 +208,7 @@ describe("the coverage path, on issue 43: the pinned lines are the ones tooling 
     // Resolving from test-exclude's own directory is the point: it reads whatever it
     // would load at run time, not what this file happens to find first.
     const fromTestExclude = createRequire(requireFromHere.resolve("test-exclude"));
-    for (const name of ["glob", "minimatch"]) {
+    for (const name of PACKAGES) {
       const range = overrides[name];
       expect(typeof range).toBe("string");
       const version = (fromTestExclude(`${name}/package.json`) as { version: string }).version;
