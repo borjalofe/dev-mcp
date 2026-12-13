@@ -1,4 +1,8 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 /**
  * Two advisory families reach this project only through development dependencies and
@@ -13,6 +17,8 @@ import { readFileSync } from "node:fs";
  * not work, are in docs/adr/0009-the-audit-gate-and-pinned-dependency-overrides.md.
  */
 const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), "utf8");
+
+const requireFromHere = createRequire(import.meta.url);
 
 type Manifest = {
   dependencies?: Record<string, string>;
@@ -79,6 +85,49 @@ describe("the dependency policy, on issue 41: the advisories are cleared by pins
       for (const entry of installed(name)) {
         expect(entry.dev).toBe(true);
       }
+    }
+  });
+});
+
+/** The slice of the test-exclude constructor this file drives. */
+type TestExcludeConstructor = new (options: {
+  cwd: string;
+  include?: string[];
+  exclude?: string[];
+}) => { shouldInstrument(filePath: string): boolean };
+
+describe("the coverage path, on issue 43: the pinned lines are the ones tooling loads", () => {
+  /** A throwaway tree with one source file and one test file, removed after use. */
+  function withTree<T>(use: (cwd: string) => T): T {
+    const cwd = mkdtempSync(join(tmpdir(), "dev-mcp-coverage-"));
+    try {
+      mkdirSync(join(cwd, "src"), { recursive: true });
+      writeFileSync(join(cwd, "src", "service.ts"), "export const service = 1;\n");
+      writeFileSync(join(cwd, "src", "service.test.ts"), "export const test = 1;\n");
+      return use(cwd);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  }
+
+  it("classifies sources the way coverage collection asks it to", () => {
+    const TestExclude = requireFromHere("test-exclude") as TestExcludeConstructor;
+    withTree((cwd) => {
+      const excluder = new TestExclude({ cwd, include: ["src/**/*.ts"], exclude: ["**/*.test.ts"] });
+      expect(excluder.shouldInstrument(join(cwd, "src", "service.ts"))).toBe(true);
+      expect(excluder.shouldInstrument(join(cwd, "src", "service.test.ts"))).toBe(false);
+    });
+  });
+
+  it("resolves the packages coverage loads at or above the pinned floors", () => {
+    // Resolving from test-exclude's own directory is the point: it reads whatever it
+    // would load at run time, not what this file happens to find first.
+    const fromTestExclude = createRequire(requireFromHere.resolve("test-exclude"));
+    for (const name of ["glob", "minimatch"]) {
+      const range = overrides[name];
+      expect(typeof range).toBe("string");
+      const version = (fromTestExclude(`${name}/package.json`) as { version: string }).version;
+      expect(atLeast(version, floor(range as string))).toBe(true);
     }
   });
 });
