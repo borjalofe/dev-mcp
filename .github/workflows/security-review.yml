@@ -36,8 +36,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Refuse a lockfile that brings in a high or critical advisory
-        run: npm audit --audit-level=high
+      - name: Refuse a lockfile that brings in a moderate or worse advisory
+        run: npm audit --audit-level=moderate
 
   # Reviews the dependency diff of the pull request itself: the audit job fails on
   # what the lockfile already contains, this one fails on what the change adds. It
