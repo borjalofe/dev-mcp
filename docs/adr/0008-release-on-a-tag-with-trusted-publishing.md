@@ -38,6 +38,18 @@ have a test. The tag filter is `v*` and not `v*.*.*` on purpose - a malformed ta
 then starts the workflow and fails loudly, instead of matching no filter and
 leaving a maintainer to believe something was published.
 
+**The step reports through an exit code, and one input is classified before it.**
+`src/release/cli.ts` exits 0 when the tag is the version in the manifest, 1 when it is
+not, and 2 when the invocation is unusable or the manifest is missing or carries no
+version. A manifest that does not parse is not in that list: Node resolves the nearest
+`package.json` to decide the module type of the built file, so a malformed manifest
+fails the process from the loader with `ERR_INVALID_PACKAGE_CONFIG` before `versionOf`
+runs. Exit 2 is deliberately not promised for it, because the command cannot produce
+it. The step fails either way, which is the only thing the workflow needs from the
+code. Passing the version as an argument would make the case reachable, at the cost
+of the comparison no longer being against the committed manifest, so the contract
+states what the code does instead of what would be tidier.
+
 **The workflow publishes with its own identity, not a secret.** The publishing job
 sets `permissions: id-token: write` and runs a plain `npm publish`; npm exchanges
 the GitHub Actions OIDC token for a credential that lives for one publish. No
