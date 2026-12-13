@@ -556,11 +556,11 @@ bytes or a unified diff (a plan review becomes a document review).
   against a built `dist/cli.js serve`, as ADR core.007 records.
 - The first npm publish cannot be done by the workflow, because the trusted
   publisher entry needs the package to exist. That step is done: `0.1.1` is on the
-  registry, published outside the workflow, and no version has been published by
-  tag yet - both workflow runs failed. `v0.1.1` also does not reproduce the
-  published package, because the tag's manifest predates the dependency pins the
-  registry tarball carries, so the next release is the first one a tag can vouch
-  for.
+  registry, published outside the workflow. `0.2.0` is the first version the workflow
+  publishes itself, from a tag on the merge commit that was packed, so its tag and the
+  published tarball agree file by file. `v0.1.1` stays the exception: it does not
+  reproduce the published package, because the tag's manifest predates the dependency
+  pins the registry tarball carries.
 - A plan holds the rendered text of every planned file in memory (tens of KB)
   instead of streaming each file to disk.
 - Tool results are text. A client that wants the file list without parsing the
