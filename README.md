@@ -575,7 +575,7 @@ On this checkout:
 | --- | --- |
 | `npm run typecheck` | exit `0` |
 | `npm run build` | exit `0` |
-| `npm test` | 16 suites, 200 tests, exit `0` |
+| `npm test` | 17 suites, 210 tests, exit `0` |
 
 What the tests pin, and what each one protects:
 
