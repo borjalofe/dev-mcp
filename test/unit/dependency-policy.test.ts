@@ -41,24 +41,86 @@ function installed(name: string): LockEntry[] {
 }
 
 /** The lowest version a range accepts, which is what the override exists to enforce. */
-function floor(range: string): number[] {
-  const found = /\d+(?:\.\d+)*/u.exec(range);
+function floor(range: string): string {
+  const found = /\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?/u.exec(range);
   if (found === null) {
-    throw new Error(`override range ${range} has no version`);
+    throw new Error(`override range ${JSON.stringify(range)} has no version`);
   }
-  return found[0].split(".").map(Number);
+  return found[0];
 }
 
-function atLeast(version: string, minimum: number[]): boolean {
-  const parts = version.split(".").map(Number);
-  for (let index = 0; index < Math.max(parts.length, minimum.length); index += 1) {
-    const got = parts[index] ?? 0;
-    const want = minimum[index] ?? 0;
+type Version = Readonly<{
+  release: readonly [number, number, number];
+  prerelease: readonly (string | number)[];
+}>;
+
+const SEMANTIC_VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/u;
+
+/** Split a version into the parts precedence cares about, dropping build metadata. */
+function parseVersion(version: string): Version {
+  const found = SEMANTIC_VERSION.exec(version);
+  const [, major, minor, patch, prerelease] = found ?? [];
+  if (found === null || major === undefined || minor === undefined || patch === undefined) {
+    throw new Error(`${JSON.stringify(version)} is not a semantic version`);
+  }
+  return {
+    release: [Number(major), Number(minor), Number(patch)],
+    prerelease:
+      prerelease === undefined
+        ? []
+        : prerelease.split(".").map((part) => (/^\d+$/u.test(part) ? Number(part) : part)),
+  };
+}
+
+/**
+ * Semver precedence: release segments first, then the prerelease, which ranks below its own
+ * release and compares identifier by identifier, numeric before alphanumeric.
+ */
+function compare(left: Version, right: Version): number {
+  const [leftMajor, leftMinor, leftPatch] = left.release;
+  const [rightMajor, rightMinor, rightPatch] = right.release;
+  const core: [number, number][] = [
+    [leftMajor, rightMajor],
+    [leftMinor, rightMinor],
+    [leftPatch, rightPatch],
+  ];
+  for (const [got, want] of core) {
     if (got !== want) {
-      return got > want;
+      return got > want ? 1 : -1;
     }
   }
-  return true;
+  if (left.prerelease.length === 0 || right.prerelease.length === 0) {
+    return Math.sign(right.prerelease.length - left.prerelease.length);
+  }
+  const length = Math.max(left.prerelease.length, right.prerelease.length);
+  for (let index = 0; index < length; index += 1) {
+    const got = left.prerelease[index];
+    const want = right.prerelease[index];
+    if (got === undefined) {
+      return -1;
+    }
+    if (want === undefined) {
+      return 1;
+    }
+    if (got === want) {
+      continue;
+    }
+    if (typeof got === "number" && typeof want === "number") {
+      return got > want ? 1 : -1;
+    }
+    if (typeof got === "number") {
+      return -1;
+    }
+    if (typeof want === "number") {
+      return 1;
+    }
+    return got > want ? 1 : -1;
+  }
+  return 0;
+}
+
+function atLeast(version: string, minimum: string): boolean {
+  return compare(parseVersion(version), parseVersion(minimum)) >= 0;
 }
 
 describe("the dependency policy, on issue 41: the advisories are cleared by pins", () => {
@@ -129,5 +191,35 @@ describe("the coverage path, on issue 43: the pinned lines are the ones tooling 
       const version = (fromTestExclude(`${name}/package.json`) as { version: string }).version;
       expect(atLeast(version, floor(range as string))).toBe(true);
     }
+  });
+});
+
+describe("the floor comparison, on issue 44: semver precedence decides it", () => {
+  it("accepts a higher release, and ignores build metadata the way the spec does", () => {
+    expect(atLeast("15.0.4", floor("^15.0.3"))).toBe(true);
+    expect(atLeast("15.0.3+build.5", floor("^15.0.3"))).toBe(true);
+    expect(atLeast("15.0.4+build.5", floor("^15.0.3"))).toBe(true);
+    expect(atLeast("14.9.9+build.5", floor("^15.0.3"))).toBe(false);
+  });
+
+  it("rejects a prerelease of the floor and accepts one of a later patch", () => {
+    expect(atLeast("15.0.4-next", floor("^15.0.3"))).toBe(true);
+    expect(atLeast("15.0.3-rc.1", floor("^15.0.3"))).toBe(false);
+    expect(atLeast("15.0.0-beta", floor("^15.0.3"))).toBe(false);
+    expect(atLeast("11.0.12-rc.1", floor("^11.0.12"))).toBe(false);
+    expect(atLeast("11.0.13-rc.1", floor("^11.0.12"))).toBe(true);
+  });
+
+  it("orders prerelease identifiers by number, then by text, then by length", () => {
+    expect(atLeast("15.0.3-alpha.1", "15.0.3-alpha")).toBe(true);
+    expect(atLeast("15.0.3-alpha", "15.0.3-alpha.1")).toBe(false);
+    expect(atLeast("15.0.3-alpha.2", "15.0.3-alpha.10")).toBe(false);
+    expect(atLeast("15.0.3-beta", "15.0.3-alpha.99")).toBe(true);
+    expect(atLeast("15.0.3-1", "15.0.3-alpha")).toBe(false);
+  });
+
+  it("refuses a string it cannot parse instead of comparing NaN", () => {
+    expect(() => atLeast("15.0", floor("^15.0.3"))).toThrow(/15\.0/u);
+    expect(() => atLeast("15.0.4", "15.x")).toThrow(/15\.x/u);
   });
 });
