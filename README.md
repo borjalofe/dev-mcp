@@ -618,7 +618,7 @@ The security review, in
   clean forever: an advisory published afterwards has to reach this repository without
   waiting for somebody to open a pull request. It gates at `moderate` because that is
   the severity the advisories in this tree were published under: `glob` and
-  `minimatch` carried four of them across sixteen dependent packages, and `overrides`
+  `minimatch` carried five of them across sixteen dependent packages, and `overrides`
   in `package.json` pins the patched lines so the tree scans clean instead of the job
   passing over findings it was never asked about. The decision, and the alternatives
   that were measured and rejected, are in

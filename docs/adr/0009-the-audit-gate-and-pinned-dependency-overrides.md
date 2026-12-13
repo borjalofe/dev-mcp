@@ -23,8 +23,10 @@ The findings came from two families, and both reach this project only through
 development dependencies:
 
 - `glob <= 14.0.5` carries an `AbortSignal` cancellation bypass, where a filesystem
-  read continues after the signal that should have aborted it, and an absolute
-  `ignore` pattern that is silently bypassed when `root` or `cwd` contains braces.
+  read continues after the signal that should have aborted it, an `ignore` list
+  without the `braceExpandMax` limit the `pattern` side already applies, and an
+  absolute `ignore` pattern that is silently bypassed when `root` or `cwd` contains
+  braces.
 - `minimatch 7.0.0 - 11.0.7` carries a denial of service through globparts
   amplification and an `escape()` whose output matches more or less than its literal
   input.
