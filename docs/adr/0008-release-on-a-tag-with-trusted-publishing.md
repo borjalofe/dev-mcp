@@ -50,6 +50,17 @@ code. Passing the version as an argument would make the case reachable, at the c
 of the comparison no longer being against the committed manifest, so the contract
 states what the code does instead of what would be tidier.
 
+**The tag sits on the commit whose tree is packed, and the workflow is what makes a
+release.** A tag names a commit, and the published package has to be the tree of
+that commit: packing the tag, built the way the workflow builds it, has to produce
+what the registry serves. A tag on an earlier commit names a version whose code is
+not the code that ships, and nothing about the release looks wrong from the outside.
+The workflow is also the only thing that completes a release: a publish that did not
+come from it leaves no provenance and no run to point at, so it is an incident to
+record, not a release to repeat. The bootstrap publish of the first version is the
+one exception, because the trusted publisher entry cannot exist before the package
+does; it creates the package and it is not a precedent.
+
 **The workflow publishes with its own identity, not a secret.** The publishing job
 sets `permissions: id-token: write` and runs a plain `npm publish`; npm exchanges
 the GitHub Actions OIDC token for a credential that lives for one publish. No
@@ -115,8 +126,9 @@ Reading a release as a maintainer:
    allows direct `npm publish`, not only staged publishing. Without that last
    selection npm answers `ENEEDAUTH`, and the message does not say why.
 4. Every version after the first is released by tag: bump, merge, then tag `v` plus
-   that version and push the tag. The workflow runs, and either publishes with
-   provenance or fails naming the mismatch.
+   that version on the merge commit itself and push the tag. The tag goes on the
+   commit whose tree will be packed, never on an earlier one. The workflow runs, and
+   either publishes with provenance or fails naming the mismatch.
 
 The first version is deliberately not tagged: a tag for it would run a publish the
 registry already has. No tag, no push and no publish happened in this work unit.
@@ -130,3 +142,64 @@ in a reviewer's memory.
 The other thing it does not do is publish. `v0.1.0` is not on the registry after
 this work unit, because tagging is the human's step and the scope of the issue
 excludes it.
+
+## The release this rule arrived after
+
+Version `0.1.0` was published by hand with no tag, which is the bootstrap exception
+above. Version `0.1.1` is the case that made the placement rule explicit, and it does
+not satisfy it.
+
+- `0.1.1` reached the registry at `2026-12-13T16:46:28Z`, thirteen seconds after the
+  merge of pull request 42, published by hand rather than by this workflow.
+- Tag `v0.1.1` points at `f562024`, the merge of pull request 37. The manifest in that
+  tree predates the dependency pins that landed in issue 41.
+- Both workflow runs on that tag failed, `48798603498` and `48810045384`, and no later
+  run exists: the workflow has never published anything.
+- The artifact on the registry carries the pins. Its 115 paths match `npm pack` of
+  `3ed543d`, the merge of pull request 42 that had just landed, and all 112 files
+  under `dist/` and `templates/` are identical byte for byte; `README.md` and
+  `package.json` are the two that differ from the tag's tree.
+
+So the package was built from a tree newer than the tag that carries its number.
+Nothing was broken in it - the artifact is the tree that had just been reviewed and
+merged - but the release cannot be rebuilt from the tag, which is the guarantee this
+ADR promises. Moving or deleting a published tag is not part of this record; the next
+release is the first one this rule covers.
+
+## Checking a release against its tag
+
+The check is mechanical, and it is worth running after any publish that did not go
+through the workflow. Pack the tag's tree the way the workflow builds it, pack the
+version the registry serves, and compare file content:
+
+```bash
+TAG=v0.1.2
+VERSION=${TAG#v}
+WORK=$(mktemp -d)
+mkdir -p "$WORK/tag" "$WORK/registry" "$WORK/a" "$WORK/b"
+
+# the tree the tag names, built the way the workflow builds it
+git archive --format=tar "$TAG" | tar -x -C "$WORK/tag"
+( cd "$WORK/tag" && npm ci && npm run build && npm pack --pack-destination "$WORK/tag" ) > /dev/null
+
+# the artifact the registry serves for that version
+npm pack "@borjalofe/dev-mcp@$VERSION" --pack-destination "$WORK/registry" > /dev/null
+
+tar -xzf "$WORK/tag"/*.tgz -C "$WORK/a"
+tar -xzf "$WORK/registry"/*.tgz -C "$WORK/b"
+( cd "$WORK/a" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum ) > "$WORK/a.sha"
+( cd "$WORK/b" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum ) > "$WORK/b.sha"
+diff "$WORK/a.sha" "$WORK/b.sha" && echo "the tag reproduces the published artifact"
+```
+
+Two things to know before reading the result. The archives themselves never match
+byte for byte, because npm re-creates the tarball on each pack with its own ordering
+and timestamps, so the comparison is file content and not the archive hash. And the
+`npm ci` is not incidental: `files` ships `dist`, which is built, not committed, so a
+pack of a bare checkout of the tag produces an artifact missing everything the
+package exists to run.
+
+Run against `v0.1.1` today the check fails in exactly the two files the history above
+names, `package.json` and `README.md`, and passes on the 112 files under `dist/` and
+`templates/`. For a version this workflow publishes it holds by construction; it is
+written down for the versions that reach the registry some other way.
