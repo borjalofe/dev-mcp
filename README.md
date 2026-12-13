@@ -555,8 +555,12 @@ bytes or a unified diff (a plan review becomes a document review).
   in-memory transport with a real client, and the pipe path is verified by hand
   against a built `dist/cli.js serve`, as ADR core.007 records.
 - The first npm publish cannot be done by the workflow, because the trusted
-  publisher entry needs the package to exist. For this package that step is
-  already done and the workflow path is still unproven, since no tag exists.
+  publisher entry needs the package to exist. That step is done: `0.1.1` is on the
+  registry, published outside the workflow, and no version has been published by
+  tag yet - both workflow runs failed. `v0.1.1` also does not reproduce the
+  published package, because the tag's manifest predates the dependency pins the
+  registry tarball carries, so the next release is the first one a tag can vouch
+  for.
 - A plan holds the rendered text of every planned file in memory (tens of KB)
   instead of streaming each file to disk.
 - Tool results are text. A client that wants the file list without parsing the
