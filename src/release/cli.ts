@@ -8,8 +8,17 @@ import { checkReleaseTag, type TagVerdict } from "./tag.js";
  * The command the release workflow calls: tag in, exit code out.
  *
  * Exit codes: 0 the tag is the version in the manifest, 1 the tag is not, 2 the
- * invocation or the manifest is unusable. Everything the workflow needs is the
- * code, so a failure fails the step whatever the message says.
+ * invocation is unusable or the manifest is missing or carries no version. These
+ * are the outcomes this code decides, and each has a case in
+ * `test/unit/release-tag.test.ts`. Everything the workflow needs is the code, so
+ * a failure fails the step whatever the message says.
+ *
+ * One unusable manifest never reaches these codes. Node resolves the nearest
+ * `package.json` to decide whether the built file is ESM or CommonJS, so a manifest
+ * that does not parse fails the process before this module runs: the loader exits
+ * 1 with `ERR_INVALID_PACKAGE_CONFIG` and the `catch` in `versionOf` never sees the
+ * file. Exit 2 is not promised for that input, because the command cannot produce
+ * it; the step still fails, which is all the workflow asks of a code.
  *
  * The version is read from the manifest beside this build rather than passed in:
  * the workflow supplies the tag and nothing else, so the value the tag is compared
