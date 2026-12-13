@@ -154,7 +154,7 @@ not satisfy it.
 - Tag `v0.1.1` points at `f562024`, the merge of pull request 37. The manifest in that
   tree predates the dependency pins that landed in issue 41.
 - Both workflow runs on that tag failed, `48798603498` and `48810045384`, and no later
-  run exists: the workflow has never published anything.
+  run exists for it: neither attempt published anything.
 - The artifact on the registry carries the pins. Its 115 paths match `npm pack` of
   `3ed543d`, the merge of pull request 42 that had just landed, and all 112 files
   under `dist/` and `templates/` are identical byte for byte; `README.md` and
@@ -163,8 +163,9 @@ not satisfy it.
 So the package was built from a tree newer than the tag that carries its number.
 Nothing was broken in it - the artifact is the tree that had just been reviewed and
 merged - but the release cannot be rebuilt from the tag, which is the guarantee this
-ADR promises. Moving or deleting a published tag is not part of this record; the next
-release is the first one this rule covers.
+ADR promises. Moving or deleting a published tag is not part of this record; `0.2.0`
+is the first release the rule covers, tagged on the merge commit whose tree was
+packed, and the check below passes for it.
 
 ## Checking a release against its tag
 
