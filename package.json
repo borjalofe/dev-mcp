@@ -53,8 +53,11 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@types/jest": "30.0.0",
     "@types/node": "22.20.7",
+    "biome-quality": "1.0.0",
+    "biome-security": "1.0.0",
     "jest": "30.5.2",
     "ts-jest": "29.4.15",
     "typescript": "6.0.2"

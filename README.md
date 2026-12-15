@@ -236,6 +236,12 @@ requires `X-API-Version` on every route except the health endpoints and answers
 400 `UNSUPPORTED_API_VERSION` for a missing, malformed or unsupported value. The
 generated `README.md` states in its first paragraph that nothing persists.
 
+The emitted tree is also linted by the test suite against the published Biome
+plugin rule sets from `biome-quality` 1.0.0 and `biome-security` 1.0.0, with the
+parser flag that accepts NestJS parameter decorators. The generated project
+itself still ships with no linter: the check belongs to this repository, not to
+what it emits.
+
 `add endpoint` defaults `--dir` to the working directory. An unreadable path exits
 `2`; a document that fails the gate exits `1`. A refused document writes nothing.
 
